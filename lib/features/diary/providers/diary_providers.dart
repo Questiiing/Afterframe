@@ -344,6 +344,9 @@ final NotifierProvider<CalendarMonthNotifier, DateTime> calendarMonthProvider =
     NotifierProvider<CalendarMonthNotifier, DateTime>(CalendarMonthNotifier.new);
 
 class CalendarMonthNotifier extends Notifier<DateTime> {
+  static const int firstYear = 1900;
+  static const int lastYear = 9999;
+
   @override
   DateTime build() {
     final DateTime now = DateTime.now();
@@ -351,10 +354,11 @@ class CalendarMonthNotifier extends Notifier<DateTime> {
   }
 
   void shift(int months) {
-    state = DateTime(state.year, state.month + months);
+    jumpTo(DateTime(state.year, state.month + months));
   }
 
   void jumpTo(DateTime day) {
+    if (day.year < firstYear || day.year > lastYear) return;
     state = DateTime(day.year, day.month);
   }
 }

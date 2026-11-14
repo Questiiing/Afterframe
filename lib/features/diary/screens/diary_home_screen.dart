@@ -182,39 +182,50 @@ class _DiaryHomeScreenState extends ConsumerState<DiaryHomeScreen> {
                 _typeChip('电影', MediaType.movie, filter),
                 const SizedBox(width: 8),
                 _typeChip('剧集', MediaType.tvShow, filter),
-                const Spacer(),
-                PopupMenuButton<DiarySort>(
-                  tooltip: '排序',
-                  initialValue: sort,
-                  onSelected: (DiarySort value) =>
-                      ref.read(diarySortProvider.notifier).set(value),
-                  itemBuilder: (BuildContext ctx) => <PopupMenuEntry<DiarySort>>[
-                    for (final DiarySort value in DiarySort.values)
-                      PopupMenuItem<DiarySort>(
-                        value: value,
-                        child: Text(
-                          value.label,
-                          style: const TextStyle(fontSize: 13),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: PopupMenuButton<DiarySort>(
+                      tooltip: '排序',
+                      initialValue: sort,
+                      onSelected: (DiarySort value) =>
+                          ref.read(diarySortProvider.notifier).set(value),
+                      itemBuilder: (BuildContext ctx) =>
+                          <PopupMenuEntry<DiarySort>>[
+                            for (final DiarySort value in DiarySort.values)
+                              PopupMenuItem<DiarySort>(
+                                value: value,
+                                child: Text(
+                                  value.label,
+                                  style: const TextStyle(fontSize: 13),
+                                ),
+                              ),
+                          ],
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Flexible(
+                              child: Text(
+                                '排序：${sort.label}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                            ),
+                            Icon(
+                              Icons.expand_more,
+                              size: 16,
+                              color: AppColors.textSecondary,
+                            ),
+                          ],
                         ),
                       ),
-                  ],
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 6),
-                    child: Row(
-                      children: <Widget>[
-                        Text(
-                          '排序：${sort.label}',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                        Icon(
-                          Icons.expand_more,
-                          size: 16,
-                          color: AppColors.textSecondary,
-                        ),
-                      ],
                     ),
                   ),
                 ),
@@ -235,14 +246,15 @@ class _DiaryHomeScreenState extends ConsumerState<DiaryHomeScreen> {
                   builder: (BuildContext ctx, BoxConstraints constraints) {
                     final double cellWidth =
                         (constraints.maxWidth - 14 * 2 - 14) / 2;
+                    final double detailsHeight =
+                        44 + MediaQuery.textScalerOf(ctx).scale(46);
                     return GridView.builder(
                       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-                      gridDelegate:
-                          SliverGridDelegateWithFixedCrossAxisCount(
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                         crossAxisCount: 2,
                         mainAxisSpacing: 14,
                         crossAxisSpacing: 14,
-                        mainAxisExtent: cellWidth * 1.5 + 90,
+                        mainAxisExtent: cellWidth * 1.5 + detailsHeight,
                       ),
                       itemCount: slice.length,
                       itemBuilder: (BuildContext ctx, int index) {

@@ -1,4 +1,5 @@
 import 'package:core/models/watch_entry.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -11,14 +12,39 @@ import 'diary_search_screen.dart';
 
 /// Month grid where each day wears the art of what was watched. Tap a day for
 /// its list, long-press to backfill one.
-class DiaryCalendarScreen extends ConsumerWidget {
+class DiaryCalendarScreen extends ConsumerStatefulWidget {
   const DiaryCalendarScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<DiaryCalendarScreen> createState() =>
+      _DiaryCalendarScreenState();
+}
+
+class _DiaryCalendarScreenState extends ConsumerState<DiaryCalendarScreen> {
+  double _swipeDistance = 0;
+
+  void _shiftMonth(int offset) {
+    ref.read(calendarMonthProvider.notifier).shift(offset);
+  }
+
+  Future<void> _chooseMonth(DateTime month) async {
+    final DateTime? selected = await showModalBottomSheet<DateTime>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      showDragHandle: true,
+      builder: (BuildContext context) => _MonthPicker(month: month),
+    );
+    if (mounted && selected != null) {
+      ref.read(calendarMonthProvider.notifier).jumpTo(selected);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final DateTime month = ref.watch(calendarMonthProvider);
-    final AsyncValue<List<WatchEntry>> entriesAsync =
-        ref.watch(monthEntriesProvider(month));
+    final AsyncValue<List<WatchEntry>> entriesAsync = ref.watch(
+      monthEntriesProvider(month),
+    );
     final List<DiaryFilm> films =
         ref.watch(diaryFilmsProvider).valueOrNull ?? const <DiaryFilm>[];
     final Map<int, DiaryFilm> byItem = <int, DiaryFilm>{
@@ -29,13 +55,19 @@ class DiaryCalendarScreen extends ConsumerWidget {
 
     final Map<String, List<WatchEntry>> byDay = <String, List<WatchEntry>>{};
     for (final WatchEntry entry in entries) {
-      byDay.putIfAbsent(WatchEntry.dateKey(entry.watchedOn), () => <WatchEntry>[])
+      byDay
+          .putIfAbsent(
+            WatchEntry.dateKey(entry.watchedOn),
+            () => <WatchEntry>[],
+          )
           .add(entry);
     }
 
     final DateTime today = WatchEntry.dayOnly(DateTime.now());
     final int days = daysInMonth(month.year, month.month);
-    final int leading = weekdayIndexMondayFirst(DateTime(month.year, month.month));
+    final int leading = weekdayIndexMondayFirst(
+      DateTime(month.year, month.month),
+    );
 
     return SafeArea(
       bottom: false,
@@ -60,28 +92,53 @@ class DiaryCalendarScreen extends ConsumerWidget {
           Row(
             children: <Widget>[
               IconButton(
-                onPressed: () =>
-                    ref.read(calendarMonthProvider.notifier).shift(-1),
-                icon: Icon(Icons.chevron_left,
-                    size: 20, color: AppColors.textSecondary),
+                onPressed:
+                    month.year == CalendarMonthNotifier.firstYear &&
+                        month.month == 1
+                    ? null
+                    : () => _shiftMonth(-1),
+                icon: Icon(
+                  Icons.chevron_left,
+                  size: 20,
+                  color: AppColors.textSecondary,
+                ),
                 visualDensity: VisualDensity.compact,
               ),
               Expanded(
-                child: Text(
-                  formatMonthTitle(month),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textPrimary,
+                child: TextButton(
+                  onPressed: () => _chooseMonth(month),
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.textPrimary,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Flexible(
+                        child: Text(
+                          formatMonthTitle(month),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      const Icon(Icons.expand_more, size: 16),
+                    ],
                   ),
                 ),
               ),
               IconButton(
-                onPressed: () =>
-                    ref.read(calendarMonthProvider.notifier).shift(1),
-                icon: Icon(Icons.chevron_right,
-                    size: 20, color: AppColors.textSecondary),
+                onPressed:
+                    month.year == CalendarMonthNotifier.lastYear &&
+                        month.month == 12
+                    ? null
+                    : () => _shiftMonth(1),
+                icon: Icon(
+                  Icons.chevron_right,
+                  size: 20,
+                  color: AppColors.textSecondary,
+                ),
                 visualDensity: VisualDensity.compact,
               ),
             ],
@@ -89,7 +146,15 @@ class DiaryCalendarScreen extends ConsumerWidget {
           const SizedBox(height: 4),
           Row(
             children: <Widget>[
-              for (final String label in <String>['一', '二', '三', '四', '五', '六', '日'])
+              for (final String label in <String>[
+                '一',
+                '二',
+                '三',
+                '四',
+                '五',
+                '六',
+                '日',
+              ])
                 Expanded(
                   child: Center(
                     child: Text(
@@ -104,49 +169,63 @@ class DiaryCalendarScreen extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: 6),
-          LayoutBuilder(
-            builder: (BuildContext ctx, BoxConstraints constraints) {
-              const double gap = 3;
-              final double cellWidth =
-                  (constraints.maxWidth - gap * 6) / 7;
-              final double cellHeight = cellWidth * 1.12;
-              return Wrap(
-                spacing: gap,
-                runSpacing: gap,
-                children: <Widget>[
-                  for (int i = 0; i < leading; i++)
-                    SizedBox(width: cellWidth, height: cellHeight),
-                  for (int day = 1; day <= days; day++)
-                    SizedBox(
-                      width: cellWidth,
-                      height: cellHeight,
-                      child: _DayCell(
-                        day: day,
-                        isToday: today.year == month.year &&
-                            today.month == month.month &&
-                            today.day == day,
-                        entries: byDay[
-                                WatchEntry.dateKey(
-                                    DateTime(month.year, month.month, day))] ??
-                            const <WatchEntry>[],
-                        byItem: byItem,
-                        onTap: () => _openDay(
-                          context,
-                          ref,
-                          DateTime(month.year, month.month, day),
-                        ),
-                        onLongPress: DateTime(month.year, month.month, day)
-                                .isAfter(today)
-                            ? null
-                            : () => _backfill(
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onHorizontalDragStart: (_) => _swipeDistance = 0,
+            onHorizontalDragUpdate: (DragUpdateDetails details) {
+              _swipeDistance += details.delta.dx;
+            },
+            onHorizontalDragEnd: (_) {
+              if (_swipeDistance.abs() >= 40) {
+                _shiftMonth(_swipeDistance < 0 ? 1 : -1);
+              }
+            },
+            child: LayoutBuilder(
+              builder: (BuildContext ctx, BoxConstraints constraints) {
+                const double gap = 3;
+                final double cellWidth = (constraints.maxWidth - gap * 6) / 7;
+                final double cellHeight = cellWidth * 1.12;
+                return Wrap(
+                  spacing: gap,
+                  runSpacing: gap,
+                  children: <Widget>[
+                    for (int i = 0; i < leading; i++)
+                      SizedBox(width: cellWidth, height: cellHeight),
+                    for (int day = 1; day <= days; day++)
+                      SizedBox(
+                        width: cellWidth,
+                        height: cellHeight,
+                        child: _DayCell(
+                          day: day,
+                          isToday:
+                              today.year == month.year &&
+                              today.month == month.month &&
+                              today.day == day,
+                          entries:
+                              byDay[WatchEntry.dateKey(
+                                DateTime(month.year, month.month, day),
+                              )] ??
+                              const <WatchEntry>[],
+                          byItem: byItem,
+                          onTap: () =>
+                              _openDay(DateTime(month.year, month.month, day)),
+                          onLongPress:
+                              DateTime(
+                                month.year,
+                                month.month,
+                                day,
+                              ).isAfter(today)
+                              ? null
+                              : () => _backfill(
                                   context,
                                   DateTime(month.year, month.month, day),
                                 ),
+                        ),
                       ),
-                    ),
-                ],
-              );
-            },
+                  ],
+                );
+              },
+            ),
           ),
           const SizedBox(height: 14),
           Row(
@@ -157,10 +236,7 @@ class DiaryCalendarScreen extends ConsumerWidget {
               const Spacer(),
               Text(
                 '重复观看算 2 次、1 部',
-                style: TextStyle(
-                  fontSize: 10.5,
-                  color: AppColors.textTertiary,
-                ),
+                style: TextStyle(fontSize: 10.5, color: AppColors.textTertiary),
               ),
             ],
           ),
@@ -197,15 +273,11 @@ class DiaryCalendarScreen extends ConsumerWidget {
     );
   }
 
-  Future<void> _openDay(
-    BuildContext context,
-    WidgetRef ref,
-    DateTime day,
-  ) async {
+  Future<void> _openDay(DateTime day) async {
     final List<WatchEntry> entries = await ref
         .read(diaryRepositoryProvider)
         .viewingsBetween(day, day);
-    if (!context.mounted) return;
+    if (!mounted) return;
 
     final List<DiaryFilm> films =
         ref.read(diaryFilmsProvider).valueOrNull ?? const <DiaryFilm>[];
@@ -230,6 +302,99 @@ class DiaryCalendarScreen extends ConsumerWidget {
                 Navigator.of(ctx).pop();
                 _backfill(context, day);
               },
+      ),
+    );
+  }
+}
+
+class _MonthPicker extends StatefulWidget {
+  const _MonthPicker({required this.month});
+
+  final DateTime month;
+
+  @override
+  State<_MonthPicker> createState() => _MonthPickerState();
+}
+
+class _MonthPickerState extends State<_MonthPicker> {
+  late final FixedExtentScrollController _years = FixedExtentScrollController(
+    initialItem: widget.month.year - CalendarMonthNotifier.firstYear,
+  );
+  late final FixedExtentScrollController _months = FixedExtentScrollController(
+    initialItem: widget.month.month - 1,
+  );
+
+  @override
+  void dispose() {
+    _years.dispose();
+    _months.dispose();
+    super.dispose();
+  }
+
+  void _confirm() {
+    Navigator.of(context).pop(
+      DateTime(
+        CalendarMonthNotifier.firstYear + _years.selectedItem,
+        _months.selectedItem + 1,
+      ),
+    );
+  }
+
+  Widget _wheel(
+    FixedExtentScrollController controller,
+    int count,
+    int start,
+    String unit,
+  ) {
+    return Expanded(
+      child: CupertinoPicker.builder(
+        scrollController: controller,
+        itemExtent: 44,
+        childCount: count,
+        onSelectedItemChanged: null,
+        itemBuilder: (BuildContext context, int index) => Center(
+          child: Text(
+            '${start + index} $unit',
+            style: TextStyle(fontSize: 17, color: AppColors.textPrimary),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            const Text('选择年月'),
+            Flexible(
+              child: SizedBox(
+                height: 188,
+                child: Row(
+                  children: <Widget>[
+                    _wheel(
+                      _years,
+                      CalendarMonthNotifier.lastYear -
+                          CalendarMonthNotifier.firstYear +
+                          1,
+                      CalendarMonthNotifier.firstYear,
+                      '年',
+                    ),
+                    const SizedBox(width: 12),
+                    _wheel(_months, 12, 1, '月'),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            FilledButton(onPressed: _confirm, child: const Text('确定')),
+          ],
+        ),
       ),
     );
   }

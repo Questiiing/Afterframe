@@ -97,31 +97,20 @@ class DiaryCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 6),
                       Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: <Widget>[
-                          _scorePill(film.myRating),
-                          const SizedBox(width: 7),
-                          Flexible(
-                            child: Text(
+                          Expanded(
+                            child: _externalScore(
                               '豆瓣 ${formatScore(film.doubanRating)}',
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w700,
-                                color: _douban,
-                              ),
+                              _douban,
+                              Alignment.centerLeft,
                             ),
                           ),
-                          const SizedBox(width: 5),
-                          Flexible(
-                            child: Text(
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: _externalScore(
                               'IMDb ${formatScore(film.imdbRating)}',
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w700,
-                                color: _imdb,
-                              ),
+                              _imdb,
+                              Alignment.centerRight,
                             ),
                           ),
                         ],
@@ -129,6 +118,8 @@ class DiaryCard extends StatelessWidget {
                       const SizedBox(height: 6),
                       Row(
                         children: <Widget>[
+                          _scorePill(film.myRating),
+                          const SizedBox(width: 6),
                           if (last != null)
                             Expanded(
                               child: Text(
@@ -152,6 +143,22 @@ class DiaryCard extends StatelessWidget {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _externalScore(String label, Color color, Alignment alignment) {
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: alignment,
+      child: Text(
+        label,
+        maxLines: 1,
+        style: TextStyle(
+          fontSize: 10.5,
+          fontWeight: FontWeight.w700,
+          color: color,
         ),
       ),
     );

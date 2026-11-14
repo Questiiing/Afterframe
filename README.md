@@ -4,6 +4,15 @@
 
 这是 [Tonkatsu Box](https://github.com/hacan359/tonkatsu_box) 的 fork（MIT）。原项目是一个覆盖九类媒体的收藏管理器；余帧把它砍到只留电影和剧集，删掉进度追踪、看板、Tier list、统计图表、多源搜索那一整套，只保留「看完了，记一笔」这条最短路径，再补上豆瓣和 IMDb 评分。
 
+## 安装与配置 TMDB Key
+
+在 [GitHub Releases](https://github.com/Questiiing/Afterframe/releases) 的 Assets 中下载 Android ARM64 公开版 APK。公开版需要配置自己的 TMDB Key，才能联网搜片和查询 TMDB 影片资料。手动建卡和查看已有观影记录可以直接使用。
+
+1. 用电脑浏览器注册并登录 TMDB，打开 [账户设置 → API](https://www.themoviedb.org/settings/api)。
+2. 首次使用时，选择申请 API Key，按页面提示选择开发者用途、阅读条款并填写实际使用情况。用途可填写「在余帧中搜索电影、剧集及查看影片资料」。[TMDB 申请说明](https://developer.themoviedb.org/docs/getting-started)
+3. 回到 API 设置页，复制标为 **API Key** 的 32 位十六进制字符串。余帧使用 TMDB v3 的 `api_key`，同一页面的 **API Read Access Token** 是另一种凭证。[TMDB 应用认证说明](https://developer.themoviedb.org/docs/authentication-application)
+4. 打开余帧，进入底部「设置 → TMDB Key」，粘贴并点「保存」，再回首页搜一部电影验证。保存后立即生效。
+
 ## 它做什么
 
 - **添加一部看过的**：搜片名（TMDB 中文）→ 选片 → 选日期、打分、写短评。搜不到可以手动建卡（只填片名和日期），海报和评分以后再补。
@@ -12,7 +21,7 @@
 - **日历**：格子直接放海报缩略图，一天多部就是几条色带，角标 ×N。点开看当天片单，长按补录。底部是本月的和今年的「N 次 · M 部」。
 - **详情**：海报（可换）、评分、豆瓣/IMDb、短评、完整观影历史（可改可删）、影片资料。不展示剧情简介。
 - **想看清单**：单独入口，不进日历也不进统计。
-- **设置只有四项**：豆瓣评分开关、IMDb 评分开关、外观（浅色/深色）、备份与导出。
+- **设置**：外观（浅色/深色）、备份与导出、TMDB Key。
 
 「不打分」是合法状态：只记日期也算一次观看，分数显示为「—」。
 
@@ -38,13 +47,10 @@
 flutter pub get
 flutter run -d windows            # 桌面调试
 
-# 搜索走 TMDB，必须把 key 编进去，否则搜什么都是「还没配置 TMDB Key」
-flutter build apk --release --target-platform android-arm64 \
-  --dart-define=TMDB_API_KEY=<你的 TMDB v3 key>
+# 公开版，安装后在设置中填写自己的 TMDB Key
+flutter build apk --release --target-platform android-arm64
 # 产物 build/app/outputs/flutter-apk/app-release.apk
 ```
-
-**TMDB key 从哪来**：在 <https://www.themoviedb.org/settings/api> 免费申请一个（注册账号 → 设置 → API → 申请开发者 key，填个人用途即可立刻拿到 32 位十六进制串）。也可以装好之后在 App 里「设置 → TMDB Key」直接粘贴，不用重新打包 —— 用户填的 key 优先于编译进去的内置 key。
 
 打包 Android 时有四个坑，都已在本仓库里处理或需要你本机配合：
 

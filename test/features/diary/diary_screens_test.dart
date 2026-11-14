@@ -7,6 +7,7 @@ import 'package:core/models/movie.dart';
 import 'package:core/models/title_rating.dart';
 import 'package:core/models/tv_show.dart';
 import 'package:core/models/watch_entry.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,8 +19,11 @@ import 'package:tonkatsu_box/features/diary/models/diary_film.dart';
 import 'package:tonkatsu_box/features/diary/providers/diary_providers.dart';
 import 'package:tonkatsu_box/features/diary/screens/diary_calendar_screen.dart';
 import 'package:tonkatsu_box/features/diary/screens/diary_detail_screen.dart';
+import 'package:tonkatsu_box/features/diary/screens/diary_home_screen.dart';
 import 'package:tonkatsu_box/features/diary/screens/diary_search_screen.dart';
 import 'package:tonkatsu_box/features/diary/screens/diary_settings_screen.dart';
+import 'package:tonkatsu_box/features/diary/utils/diary_format.dart';
+import 'package:tonkatsu_box/features/diary/widgets/diary_card.dart';
 
 import '../../helpers/pump_app.dart';
 
@@ -197,6 +201,110 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('补录这一天'), findsOneWidget);
   });
+
+  testWidgets(
+    'calendar swipes cross a year and the two wheels jump to a month',
+    (WidgetTester tester) async {
+      final _DiaryRepository repo = _DiaryRepository();
+      await tester.pumpApp(
+        const DiaryCalendarScreen(),
+        wrapInScaffold: true,
+        overrides: <Override>[diaryRepositoryProvider.overrideWithValue(repo)],
+      );
+      final ProviderContainer container = ProviderScope.containerOf(
+        tester.element(find.byType(DiaryCalendarScreen)),
+      );
+      container.read(calendarMonthProvider.notifier).jumpTo(DateTime(2026, 12));
+      await tester.pumpAndSettle();
+
+      await tester.drag(find.text('15'), const Offset(-150, 0));
+      await tester.pumpAndSettle();
+      expect(find.text(formatMonthTitle(DateTime(2027))), findsOneWidget);
+      await tester.drag(find.text('15'), const Offset(150, 0));
+      await tester.pumpAndSettle();
+      expect(find.text(formatMonthTitle(DateTime(2026, 12))), findsOneWidget);
+
+      await tester.tap(find.text(formatMonthTitle(DateTime(2026, 12))));
+      await tester.pumpAndSettle();
+      final Finder years = find.byType(CupertinoPicker).first;
+      final Finder months = find.byType(CupertinoPicker).last;
+      expect(tester.getCenter(years).dx, lessThan(tester.getCenter(months).dx));
+      final FixedExtentScrollController yearController = tester
+          .widget<CupertinoPicker>(years)
+          .scrollController!;
+      final FixedExtentScrollController monthController = tester
+          .widget<CupertinoPicker>(months)
+          .scrollController!;
+      expect(
+        yearController.selectedItem + CalendarMonthNotifier.firstYear,
+        2026,
+      );
+      expect(monthController.selectedItem + 1, 12);
+      await tester.drag(years, const Offset(0, 44));
+      await tester.drag(months, const Offset(0, 88));
+      await tester.pumpAndSettle();
+      expect(
+        yearController.selectedItem + CalendarMonthNotifier.firstYear,
+        2025,
+      );
+      expect(monthController.selectedItem + 1, 10);
+      await tester.tap(find.text('确定'));
+      await tester.pumpAndSettle();
+      expect(find.text(formatMonthTitle(DateTime(2025, 10))), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'narrow home cards show complete external scores and the viewing date',
+    (WidgetTester tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 730));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      tester.platformDispatcher.textScaleFactorTestValue = 1.4;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final DiaryFilm base = _film(
+        const Movie(tmdbId: 11, title: '蝙蝠侠：黑暗骑士崛起', releaseYear: 2012),
+      );
+      final _DiaryRepository repo = _DiaryRepository(
+        film: DiaryFilm(
+          item: base.item,
+          stats: WatchStats(
+            count: 1,
+            lastRating: 9,
+            lastWatchedOn: DateTime(2026, 11, 8),
+          ),
+          rating: TitleRating(
+            itemId: 1,
+            doubanRating: 8.9,
+            imdbRating: 10,
+            updatedAt: DateTime(2026),
+          ),
+        ),
+      );
+      await tester.pumpApp(
+        const DiaryHomeScreen(),
+        overrides: <Override>[diaryRepositoryProvider.overrideWithValue(repo)],
+      );
+      final Finder card = find.byType(DiaryCard);
+      final Finder imdb = find.text('IMDb 10.0');
+      final Finder douban = find.text('豆瓣 8.9');
+      final Finder logged = find.text('11-08 看过');
+      expect(imdb, findsOneWidget);
+      expect(douban, findsOneWidget);
+      expect(
+        tester.getRect(card).contains(tester.getRect(imdb).bottomRight),
+        isTrue,
+      );
+      expect(
+        tester.getCenter(douban).dy,
+        closeTo(tester.getCenter(imdb).dy, 2),
+      );
+      expect(
+        tester.getCenter(logged).dy,
+        greaterThan(tester.getCenter(imdb).dy),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('manual movie and series buttons have a vertical gap', (
     WidgetTester tester,

@@ -2,7 +2,7 @@ name: tonkatsu_box
 description: "余帧 Afterframe — 只记录看过的电影和剧集的观影日记。"
 publish_to: 'none'
 
-version: 0.1.4+5
+version: 0.2.0+6
 
 environment:
   sdk: ^3.10.8
