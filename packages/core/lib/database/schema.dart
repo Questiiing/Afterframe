@@ -205,6 +205,34 @@ abstract final class DatabaseSchema {
     ''');
   }
 
+  /// One row per viewing: a title watched three times has three rows.
+  static Future<void> createWatchEntriesTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE watch_entries (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        item_id INTEGER NOT NULL,
+        watched_on TEXT NOT NULL,
+        rating REAL,
+        note TEXT,
+        created_at INTEGER NOT NULL
+      )
+    ''');
+  }
+
+  /// Last known 豆瓣 / IMDb scores for one title. One row per item.
+  static Future<void> createTitleRatingsTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE title_ratings (
+        item_id INTEGER PRIMARY KEY,
+        douban_id TEXT,
+        douban_rating REAL,
+        imdb_id TEXT,
+        imdb_rating REAL,
+        updated_at INTEGER NOT NULL
+      )
+    ''');
+  }
+
   static Future<void> createTvSeasonsCacheTable(Database db) async {
     await db.execute('''
       CREATE TABLE tv_seasons_cache (

@@ -5,7 +5,6 @@ import 'package:core/models/custom_media.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
-import '../../../../l10n/app_localizations.dart';
 import '../../../../shared/theme/app_colors.dart';
 import '../../../../shared/theme/app_spacing.dart';
 import '../../../../shared/theme/app_typography.dart';
@@ -44,16 +43,15 @@ Future<CoverPickResult?> pickCustomCoverImage(
   required String currentUrl,
   List<CoverPickSource> extraSources = const <CoverPickSource>[],
 }) async {
-  final S l = S.of(context);
   final Object? choice = await showDialog<Object>(
     context: context,
     builder: (BuildContext ctx) => SimpleDialog(
-      title: Text(l.customItemCoverSource),
+      title: const Text('海报来源'),
       children: <Widget>[
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 24),
           child: Text(
-            l.customItemCoverRatio,
+            '推荐宽高比：2:3（例如 600×900）',
             style: AppTypography.caption.copyWith(
               color: AppColors.textTertiary,
             ),
@@ -62,17 +60,17 @@ Future<CoverPickResult?> pickCustomCoverImage(
         const SizedBox(height: AppSpacing.xs),
         SimpleDialogOption(
           onPressed: () => Navigator.of(ctx).pop('file'),
-          child: ListTile(
-            leading: const Icon(Icons.folder_outlined),
-            title: Text(l.customItemCoverFromFile),
+          child: const ListTile(
+            leading: Icon(Icons.folder_outlined),
+            title: Text('从文件'),
             contentPadding: EdgeInsets.zero,
           ),
         ),
         SimpleDialogOption(
           onPressed: () => Navigator.of(ctx).pop('url'),
-          child: ListTile(
-            leading: const Icon(Icons.link),
-            title: Text(l.imageFromUrl),
+          child: const ListTile(
+            leading: Icon(Icons.link),
+            title: Text('从链接'),
             contentPadding: EdgeInsets.zero,
           ),
         ),
@@ -142,9 +140,8 @@ class _CoverUrlDialogState extends State<_CoverUrlDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final S l = S.of(context);
     return AlertDialog(
-      title: Text(l.customItemCoverUrl),
+      title: const Text('海报图片链接'),
       content: SingleChildScrollView(
         child: TextField(
           controller: _controller,
@@ -156,11 +153,11 @@ class _CoverUrlDialogState extends State<_CoverUrlDialog> {
       actions: <Widget>[
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: Text(l.cancel),
+          child: const Text('取消'),
         ),
         FilledButton(
           onPressed: () => Navigator.of(context).pop(_controller.text.trim()),
-          child: Text(l.confirm),
+          child: const Text('确定'),
         ),
       ],
     );
@@ -239,7 +236,6 @@ class CustomCoverPreview extends StatelessWidget {
 class _CoverPlaceholder extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final S l = S.of(context);
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: <Widget>[
@@ -250,7 +246,7 @@ class _CoverPlaceholder extends StatelessWidget {
         ),
         const SizedBox(height: 4),
         Text(
-          l.customItemAddCover,
+          '添加海报',
           style: AppTypography.caption.copyWith(
             color: AppColors.textTertiary,
           ),

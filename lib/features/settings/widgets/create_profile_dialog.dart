@@ -1,7 +1,6 @@
 import 'package:core/models/profile.dart';
 import 'package:flutter/material.dart';
 
-import '../../../l10n/app_localizations.dart';
 import '../../../shared/theme/app_colors.dart';
 import '../../../shared/theme/app_spacing.dart';
 import '../../../shared/theme/app_typography.dart';
@@ -39,11 +38,10 @@ class _CreateProfileDialogState extends State<CreateProfileDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final S l = S.of(context);
 
     return AlertDialog(
       scrollable: true,
-      title: Text(l.createProfile),
+      title: const Text('创建档案'),
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 360),
         child: Column(
@@ -51,15 +49,15 @@ class _CreateProfileDialogState extends State<CreateProfileDialog> {
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
             // Name
-            Text(l.profileName, style: AppTypography.body),
+            Text('名称', style: AppTypography.body),
             const SizedBox(height: AppSpacing.sm),
             TextField(
               controller: _nameController,
               autofocus: true,
               onChanged: (_) => setState(() {}),
-              decoration: InputDecoration(
-                hintText: l.profileName,
-                border: const OutlineInputBorder(),
+              decoration: const InputDecoration(
+                hintText: '名称',
+                border: OutlineInputBorder(),
                 isDense: true,
               ),
             ),
@@ -67,7 +65,7 @@ class _CreateProfileDialogState extends State<CreateProfileDialog> {
             const SizedBox(height: AppSpacing.md),
 
             // Color
-            Text(l.colorPickerTitle, style: AppTypography.body),
+            Text('颜色', style: AppTypography.body),
             const SizedBox(height: AppSpacing.sm),
             _ProfileColorPickerButton(
               color: ColorHex.fromHex(_selectedColor),
@@ -86,7 +84,7 @@ class _CreateProfileDialogState extends State<CreateProfileDialog> {
       actions: <Widget>[
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: Text(l.cancel),
+          child: const Text('取消'),
         ),
         FilledButton(
           onPressed: _isValid
@@ -95,7 +93,7 @@ class _CreateProfileDialogState extends State<CreateProfileDialog> {
                   color: _selectedColor,
                 ))
               : null,
-          child: Text(l.create),
+          child: const Text('创建'),
         ),
       ],
     );
@@ -131,7 +129,7 @@ class _ProfileColorPickerButton extends StatelessWidget {
             ),
             const SizedBox(width: AppSpacing.sm),
             Text(
-              S.of(context).colorPickerTitle,
+              '颜色',
               style: AppTypography.body.copyWith(color: AppColors.brand),
             ),
           ],

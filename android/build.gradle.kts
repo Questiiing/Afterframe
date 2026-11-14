@@ -1,5 +1,8 @@
 allprojects {
     repositories {
+        // 阿里云镜像优先：国内直连 Maven Central 会对 pom 返回 403
+        maven { url = uri("https://maven.aliyun.com/repository/public") }
+        maven { url = uri("https://maven.aliyun.com/repository/google") }
         google()
         mavenCentral()
     }

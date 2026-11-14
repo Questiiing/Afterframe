@@ -1,0 +1,50 @@
+import 'package:core/models/collection_item.dart';
+import 'package:core/models/media_type.dart';
+import 'package:core/models/title_rating.dart';
+import 'package:core/models/watch_entry.dart';
+
+/// A card on the home grid: the title plus everything the six fields need.
+class DiaryFilm {
+  const DiaryFilm({
+    required this.item,
+    required this.stats,
+    this.rating,
+  });
+
+  final CollectionItem item;
+
+  /// Viewing aggregates — how many times, when last, what score then.
+  final WatchStats stats;
+
+  /// 豆瓣 / IMDb cache; null until a lookup has run.
+  final TitleRating? rating;
+
+  int get itemId => item.id;
+
+  String get title => item.overrideName ?? item.itemName;
+
+  int? get year => item.movie?.releaseYear ?? item.tvShow?.firstAirYear;
+
+  String? get posterUrl => item.coverUrl;
+
+  String? get thumbUrl => item.thumbnailUrl;
+
+  bool get isTv => item.mediaType == MediaType.tvShow;
+
+  /// The score of the newest viewing, not an average.
+  double? get myRating => stats.lastRating;
+
+  double? get doubanRating => rating?.doubanRating;
+
+  double? get imdbRating => rating?.imdbRating;
+
+  int get watchCount => stats.count;
+
+  /// Showings after the first; the badge hides at 0.
+  int get rewatchCount => stats.rewatchCount;
+
+  DateTime? get lastWatchedOn => stats.lastWatchedOn;
+
+  bool get hasExternalRating =>
+      doubanRating != null || imdbRating != null;
+}

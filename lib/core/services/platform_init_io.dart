@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:sqflite/sqflite.dart' show databaseFactorySqflitePlugin;
 import 'package:sqflite_common/sqflite.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart'
     show databaseFactoryFfi, sqfliteFfiInit;
@@ -12,5 +13,7 @@ void initPlatform() {
   if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
+  } else {
+    databaseFactory = databaseFactorySqflitePlugin;
   }
 }

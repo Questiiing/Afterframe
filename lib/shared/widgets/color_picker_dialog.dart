@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../l10n/app_localizations.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
@@ -94,7 +93,6 @@ class _ColorPickerDialogState extends State<ColorPickerDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final S l = S.of(context);
     return Dialog(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 340),
@@ -105,7 +103,7 @@ class _ColorPickerDialogState extends State<ColorPickerDialog> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               Text(
-                l.colorPickerTitle,
+                '颜色',
                 style: Theme.of(context).textTheme.headlineSmall,
               ),
               const SizedBox(height: 20),
@@ -205,7 +203,7 @@ class _ColorPickerDialogState extends State<ColorPickerDialog> {
                     onPressed: () => Navigator.of(context)
                         .pop(ColorPickerDialog.noColorSentinel),
                     icon: const Icon(Icons.format_color_reset, size: 18),
-                    label: Text(l.colorPickerNoColor),
+                    label: const Text('无颜色'),
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -217,12 +215,12 @@ class _ColorPickerDialogState extends State<ColorPickerDialog> {
                   children: <Widget>[
                     TextButton(
                       onPressed: () => Navigator.of(context).pop(),
-                      child: Text(l.cancel),
+                      child: const Text('取消'),
                     ),
                     FilledButton(
                       onPressed: () =>
                           Navigator.of(context).pop(_currentColor),
-                      child: Text(l.apply),
+                      child: const Text('应用'),
                     ),
                   ],
                 ),

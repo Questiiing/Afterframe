@@ -1,32 +1,12 @@
 name: tonkatsu_box
-description: "Your personal collection manager for games, movies, TV shows, anime, visual novels, and manga."
-# The following line prevents the package from being accidentally published to
-# pub.dev using `flutter pub publish`. This is preferred for private packages.
-publish_to: 'none' # Remove this line if you wish to publish to pub.dev
+description: "余帧 Afterframe — 只记录看过的电影和剧集的观影日记。"
+publish_to: 'none'
 
-# The following defines the version and build number for your application.
-# A version number is three numbers separated by dots, like 1.2.43
-# followed by an optional build number separated by a +.
-# Both the version and the builder number may be overridden in flutter
-# build by specifying --build-name and --build-number, respectively.
-# In Android, build-name is used as versionName while build-number used as versionCode.
-# Read more about Android versioning at https://developer.android.com/studio/publish/versioning
-# In iOS, build-name is used as CFBundleShortVersionString while build-number is used as CFBundleVersion.
-# Read more about iOS versioning at
-# https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
-# In Windows, build-name is used as the major, minor, and patch parts
-# of the product and file versions while build-number is used as the build suffix.
-version: 0.46.0+43
+version: 0.1.0+1
 
 environment:
   sdk: ^3.10.8
 
-# Dependencies specify other packages that your package needs in order to work.
-# To automatically upgrade your package dependencies to the latest versions
-# consider running `flutter pub upgrade --major-versions`. Alternatively,
-# dependencies can be manually updated by changing the version numbers below to
-# the latest version available on pub.dev. To see which dependencies have newer
-# versions available, run `flutter pub outdated`.
 dependencies:
   flutter:
     sdk: flutter
@@ -34,108 +14,42 @@ dependencies:
     sdk: flutter
   intl: any
 
-  # Core
+  # 数据层：模型、DAO、迁移（纯 Dart，无 Flutter 依赖）
   core:
     path: packages/core
+
+  # 本地 SQLite（Android 用 sqflite 插件工厂，桌面用 ffi）
   sqflite: ^2.4.0
   sqflite_common: ^2.5.0
   sqflite_common_ffi: ^2.3.0
   path: ^1.8.3
   path_provider: ^2.1.1
 
-  # Network
+  # 网络：TMDB + 豆瓣 + OMDb
   dio: ^5.4.0
 
-  # State Management
+  # 状态管理
   flutter_riverpod: ^2.4.9
 
-  # Storage
+  # 设置持久化
   shared_preferences: ^2.2.2
-  web: ^1.1.1
 
-  # UI
-  cached_network_image: ^3.3.1
-  flutter_svg: ^2.0.10
-
-  # File Operations
+  # 换海报时选图
   file_picker: ^10.0.0
-  permission_handler: ^12.0.1
-  android_intent_plus: ^5.3.0
-  device_info_plus: ^11.3.0
 
-  # Archive
-  archive: ^4.0.2
-
-  # XML (MyAnimeList import)
-  xml: ^6.5.0
-
-  # URL
-  url_launcher: ^6.2.0
-
-  # App Info
-  package_info_plus: ^8.0.0
-
-  # WebView
-  webview_windows: ^0.4.0
-
-  # Gamepad
-  gamepads: ^0.1.9
-
-  # Logging
+  # 日志
   logging: ^1.3.0
-  dart_discord_presence: ^1.2.0
-
-  # Sensors (gyroscope parallax on mobile)
-  sensors_plus: ^6.1.1
-  calendar_view: ^2.0.0
-  trina_grid: ^2.2.2
-  shadcn_ui: ^0.43.4
-
-# The real gamepads_windows is native-only and its USB device listener
-# crashes the app (0xc0000005) even though the Dart side never subscribes
-# on Windows. The stub keeps the DLL out of the Windows build; Android
-# keeps the real implementation.
-dependency_overrides:
-  gamepads_windows:
-    path: packages/gamepads_windows_stub
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
-
-  # Linting
   flutter_lints: ^6.0.0
 
-  # Testing
-  mocktail: ^1.0.3
-
-  # Icons
-  flutter_launcher_icons: ^0.14.3
-
-# For information on the generic Dart part of this file, see the
-# following page: https://dart.dev/tools/pub/pubspec
-
-# The following section is specific to Flutter packages.
 flutter:
-  generate: true
-
-  # The following line ensures that the Material Icons font is
-  # included with your application, so that you can use the icons in
-  # the material Icons class.
   uses-material-design: true
 
   assets:
     - assets/images/
-    - assets/images/platform_overlays/
-    - assets/images/collection_hero_defaults/
-    # Hand-written release notes for the "What's new" dialog.
-    - assets/whats_new.md
-
-  # An image asset can refer to one or more resolution-specific "variants", see
-  # https://flutter.dev/to/resolution-aware-images
-
-  # For details regarding adding assets from package dependencies, see
-  # https://flutter.dev/to/asset-from-package
 
   fonts:
     - family: Inter
@@ -148,18 +62,3 @@ flutter:
           weight: 600
         - asset: assets/fonts/Inter-Bold.ttf
           weight: 700
-
-flutter_launcher_icons:
-  image_path: "assets/icon/icon.png"
-  android: true
-  min_sdk_android: 21
-  windows:
-    generate: true
-    icon_size: 256
-  macos:
-    generate: true
-  web:
-    generate: true
-    image_path: "assets/icon/icon.png"
-    background_color: "#0A0A0A"
-    theme_color: "#0A0A0A"

@@ -4,8 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/services/profile_service.dart';
-import '../../../l10n/app_localizations.dart';
-import '../../../shared/navigation/app_shell.dart';
+import '../../diary/screens/diary_shell.dart';
 import '../../../shared/theme/app_colors.dart';
 import '../../../shared/theme/app_spacing.dart';
 import '../../../shared/theme/app_typography.dart';
@@ -50,7 +49,7 @@ class _ProfilePickerScreenState
     if (!mounted) return;
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
-        builder: (BuildContext context) => const AppShell(),
+        builder: (BuildContext context) => const DiaryShell(),
       ),
     );
   }
@@ -71,7 +70,6 @@ class _ProfilePickerScreenState
 
   @override
   Widget build(BuildContext context) {
-    final S l = S.of(context);
     final ProfilesData data = ref.watch(profilesDataProvider);
 
     return Scaffold(
@@ -85,7 +83,7 @@ class _ProfilePickerScreenState
               children: <Widget>[
                 // Title
                 Text(
-                  l.whoIsPlayingToday,
+                  '今天谁在看？',
                   style: AppTypography.h1,
                   textAlign: TextAlign.center,
                 ),
@@ -126,7 +124,7 @@ class _ProfilePickerScreenState
                       },
                     ),
                     Text(
-                      l.dontAskAgain,
+                      '不再询问',
                       style: AppTypography.bodySmall,
                     ),
                   ],
@@ -248,7 +246,7 @@ class _AddProfileCard extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.sm),
             Text(
-              S.of(context).addProfile,
+              '新建档案',
               style: AppTypography.h3.copyWith(
                 color: AppColors.textSecondary,
               ),

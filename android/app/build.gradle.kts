@@ -17,7 +17,6 @@ if (keystorePropertiesFile.exists()) {
 android {
     namespace = "com.hacan359.tonkatsubox"
     compileSdk = flutter.compileSdkVersion
-    ndkVersion = flutter.ndkVersion
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -37,27 +36,32 @@ android {
     }
 
     signingConfigs {
-        create("release") {
-            // Env vars on CI, key.properties locally.
-            storeFile = file(
-                System.getenv("KEYSTORE_PATH")
-                    ?: keystoreProperties.getProperty("storeFile", "")
-            )
-            storePassword =
-                System.getenv("KEYSTORE_PASSWORD")
-                    ?: keystoreProperties.getProperty("storePassword", "")
-            keyAlias =
-                System.getenv("KEY_ALIAS")
-                    ?: keystoreProperties.getProperty("keyAlias", "")
-            keyPassword =
-                System.getenv("KEYSTORE_PASSWORD")
-                    ?: keystoreProperties.getProperty("keyPassword", "")
+        // Release keys come from key.properties locally, env vars on CI.
+        // Without either, the release build falls back to the debug key so the
+        // APK stays installable (but is not publishable).
+        val storePath =
+            System.getenv("KEYSTORE_PATH")
+                ?: keystoreProperties.getProperty("storeFile", "")
+
+        if (storePath.isNotEmpty()) {
+            create("release") {
+                storeFile = file(storePath)
+                storePassword =
+                    System.getenv("KEYSTORE_PASSWORD")
+                        ?: keystoreProperties.getProperty("storePassword", "")
+                keyAlias =
+                    System.getenv("KEY_ALIAS")
+                        ?: keystoreProperties.getProperty("keyAlias", "")
+                keyPassword =
+                    System.getenv("KEY_PASSWORD")
+                        ?: keystoreProperties.getProperty("keyPassword", "")
+            }
         }
     }
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 }

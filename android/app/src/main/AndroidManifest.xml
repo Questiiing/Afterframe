@@ -10,7 +10,7 @@
         android:maxSdkVersion="29"/>
 
     <application
-        android:label="Tonkatsu Box"
+        android:label="余帧"
         android:requestLegacyExternalStorage="true"
         android:usesCleartextTraffic="true"
         android:name="${applicationName}"

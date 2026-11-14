@@ -1,14 +1,10 @@
 import 'package:flutter/material.dart';
 
-import 'palettes/dark_palette.dart';
-import 'palettes/eva_palette.dart';
-import 'palettes/ps1_palette.dart';
-import 'palettes/sakura_palette.dart';
+import 'palettes/afterframe_dark_palette.dart';
+import 'palettes/afterframe_light_palette.dart';
 
-export 'palettes/dark_palette.dart';
-export 'palettes/eva_palette.dart';
-export 'palettes/ps1_palette.dart';
-export 'palettes/sakura_palette.dart';
+export 'palettes/afterframe_dark_palette.dart';
+export 'palettes/afterframe_light_palette.dart';
 
 /// Widgets never read a palette directly — they go through [AppColors].
 /// A new theme is a file under `palettes/`, an alias here, an [AppThemeId].
@@ -60,13 +56,10 @@ class AppPalette {
     required this.tileOpacity,
   });
 
-  static const AppPalette dark = darkPalette;
+  /// 余帧 default light theme.
+  static const AppPalette light = afterframeLightPalette;
 
-  static const AppPalette sakura = sakuraPalette;
-
-  static const AppPalette ps1 = ps1Palette;
-
-  static const AppPalette eva = evaPalette;
+  static const AppPalette dark = afterframeDarkPalette;
 
   final Brightness brightness;
 

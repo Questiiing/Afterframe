@@ -7,6 +7,109 @@ Entries follow the [GNU Change Log style](https://www.gnu.org/prep/standards/htm
 
 ## [Unreleased]
 
+### Fixed
+
+- **Android release build works again**
+
+  - **Bring back `sqflite` (Android DB factory)**
+    `initPlatform()` only assigned `databaseFactory` on desktop, so a release APK crashed at startup on an uninitialised factory once the dependency was dropped during pruning (`sqflite` in pubspec.yaml, `databaseFactorySqflitePlugin` in lib/core/services/platform_init_io.dart).
+  - **Non-ASCII project path**
+    `android.overridePathCheck=true` in android/gradle.properties, plus building from a pure-ASCII checkout: the Dart AOT step cannot read `app.dill` under a CJK path even through a directory junction.
+  - **Maven Central 403 / Flutter engine resolution**
+    Aliyun mirrors in android/settings.gradle.kts and android/build.gradle.kts, and a Gradle init script that must also re-add `https://storage.googleapis.com/download.flutter.io` (the engine repo is injected after plugin repositories are configured).
+  - **Release signing**
+    `signingConfigs.release` is created only when a keystore is configured and otherwise falls back to the debug config, so `flutter build apk --release` no longer dies with `Cannot convert '' to File` (android/app/build.gradle.kts).
+  - **No NDK download**
+    `ndkVersion` binding removed from android/app/build.gradle.kts; `flutter build apk` succeeds with the prebuilt jni artifacts.
+### Removed
+
+- **Everything that is not the diary: 788 → 74 Dart files**
+
+  Reachability pruning from `lib/main.dart` (scripts kept outside the repo:
+  `prune_unreachable.mjs`, `prune_core.mjs`) deleted the statistics, showcase,
+  mood grids, recommendations, tier lists, likes, releases, wishlist, search,
+  collections screens/widgets, settings sub-screens, the import/export and
+  backup pipeline, the data-source API clients (IGDB, TVmaze, TVDB, VNDB,
+  AniList, Kitsu, MangaBaka, MangaDex, OpenLibrary, Fantlab, Google Books,
+  Hardcover, ComicVine, MusicBrainz, Podcast Index, SteamGridDB, RA,
+  ScreenScraper), Kodi sync, Discord RPC, gamepad support, the canvas
+  repositories, and the welcome onboarding (6 steps) — the splash now goes
+  straight to `DiaryShell`.
+
+  `SettingsNotifier` went from a 1386-line god object to ~155 lines holding
+  only `appTheme`, `appLanguage`, `textScale`, `uiScale`, `tmdbApiKey`,
+  `tmdbLanguage`; `ApiKeys` parses TMDB only. Backup is
+  `DiaryBackupService.createBackup()` (lib/features/diary/data/), which copies
+  the SQLite file into `余帧备份/afterframe-YYYYMMDD-HHmm.db`.
+
+  `packages/core` was pruned the same way: 254 → 200 files (kodi_*, canvas_*,
+  steamgriddb_*, ra_*, podcast_index_signature, the generated RPC dispatch
+  tables and the import-only models went).
+
+  Theme: `AppThemeId` is `light`/`dark` only; `AppPalette.sakura` / `ps1` /
+  `eva` and their palettes and background tiles are gone. `AppAssets` keeps
+  `logo` and `backgroundTile` only.
+
+  l10n: only en + zh survived the first pass, then the whole arb layer was
+  removed — the UI is Chinese-only and `app.dart` wires
+  `GlobalMaterialLocalizations` / `GlobalWidgetsLocalizations` /
+  `GlobalCupertinoLocalizations` directly, so date pickers still localize.
+
+  `pubspec.yaml`: 19 dependencies removed (sqflite, web, cached_network_image,
+  flutter_svg, permission_handler, android_intent_plus, device_info_plus,
+  archive, xml, url_launcher, package_info_plus, webview_windows, gamepads,
+  dart_discord_presence, sensors_plus, calendar_view, trina_grid, shadcn_ui,
+  flutter_launcher_icons) plus the `gamepads_windows` override and its stub
+  package; assets keep `assets/images/` (logo + tile) and the Inter fonts.
+
+### Changed
+
+### Changed
+
+- **Forked into 余帧 (Afterframe): a diary, not a collection manager**
+
+  The app keeps only movies and TV shows, and the unit of record is one
+  viewing rather than one title: date, score, note. Home is a two-column
+  paged grid of posters with six fields per card; the calendar paints posters
+  into day cells; detail lists every viewing with edit/delete. 豆瓣 and IMDb
+  scores are fetched per title and cached.
+
+  Database (packages/core/lib/database/schema.dart, migration_v70.dart):
+  `watch_entries` (id, item_id, watched_on, rating, note, created_at) and
+  `title_ratings` (item_id, douban_id, douban_rating, imdb_id, imdb_rating,
+  updated_at). DAOs: `WatchEntryDao`, `TitleRatingDao`.
+
+  UI (lib/features/diary/): `DiaryShell` (three tabs), `DiaryHomeScreen`,
+  `DiaryCard`, `DiaryCalendarScreen`, `DiaryDetailScreen`,
+  `DiarySearchScreen`, `DiaryWishlistScreen`, `DiarySettingsScreen`,
+  `showRecordSheet`.
+
+  Theme (lib/shared/theme/): `AppThemeId.light` added and `AppThemeId.dark`
+  repointed to `afterframeDarkPalette`; the app now defaults to light.
+  评分: `ExternalRatingLookup` (lib/core/api/ratings/).
+
+- **Name, entry points and 想看 all follow the diary**
+
+  Display name is 余帧 / Afterframe (AndroidManifest `android:label`, web
+  `index.html` + `manifest.json`, `windows/runner/main.cpp` window title,
+  `appName` in app_zh.arb / app_en.arb and the generated localizations).
+  Every path that used to land on `AppShell` now lands on `DiaryShell`:
+  `SplashScreen._navigateToHome`, `WelcomeScreen`, `ProfilePickerScreen`
+  and `database_content.dart` after a reset, so the old statistics / boards /
+  tier list screens are unreachable.
+
+  `DiarySearchScreen._addToWishlist` adds a title without a viewing, so the
+  wishlist is reachable instead of only being filled by legacy rows; the row
+  shows a bookmark button while `watchCount == 0`.
+
+  `DiaryRepository.saveRating` merges with the cached row, so a scrape that
+  returns only one of the two scores never wipes the other.
+
+  Cast: `TmdbApi.getMovieCast` / `getTvCast` (backed by
+  `TmdbMoviesApi.getMovieCast` / `TmdbTvApi.getTvCast`, `/credits`) feed
+  `_FactsSection` through `diaryCastProvider`. TMDB language default moved to
+  `zh-CN` (`settings_provider.dart`).
+
 ## [0.46.0] - 2026-11-01
 
 ### Added

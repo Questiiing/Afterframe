@@ -9,12 +9,11 @@ import '../../../core/database/database_service.dart';
 import '../../../core/logging/startup_error.dart';
 import '../../../features/settings/providers/profile_provider.dart';
 import '../../../features/settings/providers/settings_provider.dart';
-import '../../../features/welcome/screens/welcome_screen.dart';
 import 'profile_picker_screen.dart';
 import 'server_token_screen.dart';
 import '../../../shared/constants/platform_features.dart';
 import '../../../shared/theme/app_colors.dart';
-import '../../../shared/navigation/app_shell.dart';
+import '../../diary/screens/diary_shell.dart';
 import '../../../shared/theme/app_assets.dart';
 import '../../../shared/theme/app_durations.dart';
 
@@ -98,13 +97,6 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     if (_animationDone && _dbDone && !_navigated && mounted) {
       _navigated = true;
       final SharedPreferences prefs = ref.read(sharedPreferencesProvider);
-      final bool welcomeCompleted =
-          prefs.getBool(kWelcomeCompletedKey) ?? false;
-      if (!welcomeCompleted) {
-        _navigateToWelcome();
-        return;
-      }
-
       final ProfilesData data = ref.read(profilesDataProvider);
       final bool skipPicker =
           prefs.getBool(kSkipProfilePickerKey) ?? false;
@@ -190,7 +182,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
           Animation<double> animation,
           Animation<double> secondaryAnimation,
         ) {
-          return const AppShell();
+          return const DiaryShell();
         },
         transitionsBuilder: (
           BuildContext context,
@@ -222,33 +214,6 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     );
   }
 
-  void _navigateToWelcome() {
-    if (!mounted) return;
-
-    Navigator.of(context).pushReplacement(
-      PageRouteBuilder<void>(
-        pageBuilder: (
-          BuildContext context,
-          Animation<double> animation,
-          Animation<double> secondaryAnimation,
-        ) {
-          return const WelcomeScreen();
-        },
-        transitionsBuilder: (
-          BuildContext context,
-          Animation<double> animation,
-          Animation<double> secondaryAnimation,
-          Widget child,
-        ) {
-          return FadeTransition(
-            opacity: animation,
-            child: _withBackdrop(child),
-          );
-        },
-        transitionDuration: AppDurations.slower,
-      ),
-    );
-  }
 
   @override
   void dispose() {

@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/database/database_service.dart';
 import '../../../core/selfhost/server_auth_token.dart';
-import '../../../l10n/app_localizations.dart';
 import '../../../main.dart' show AppRestartScope;
 import '../../../shared/theme/app_colors.dart';
 import '../../../shared/theme/app_spacing.dart';
@@ -50,7 +49,7 @@ class _ServerTokenScreenState extends ConsumerState<ServerTokenScreen> {
       final bool rejected = e is RpcException && e.kind == kRpcErrorKindAuth;
       setState(() {
         _busy = false;
-        _error = rejected ? S.of(context).serverTokenRejected : '$e';
+        _error = rejected ? '访问令牌被拒绝' : '$e';
       });
       // Submitting dropped the focus; hand it back with the text selected so
       // the next paste replaces the rejected value instead of appending.
@@ -69,7 +68,6 @@ class _ServerTokenScreenState extends ConsumerState<ServerTokenScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final S l = S.of(context);
     return Scaffold(
       body: Center(
         child: SingleChildScrollView(
@@ -83,13 +81,13 @@ class _ServerTokenScreenState extends ConsumerState<ServerTokenScreen> {
                 Icon(Icons.key, size: 48, color: AppColors.brand),
                 const SizedBox(height: AppSpacing.md),
                 Text(
-                  l.serverTokenTitle,
+                  '服务器访问令牌',
                   style: AppTypography.h2,
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 Text(
-                  l.serverTokenBody,
+                  '此服务器需要访问令牌。每次启动时它会以登录链接的形式打印在服务器日志中，并保存在数据文件夹的 auth_token 文件里。',
                   style: AppTypography.bodySmall.copyWith(
                     color: AppColors.textSecondary,
                   ),
@@ -102,7 +100,7 @@ class _ServerTokenScreenState extends ConsumerState<ServerTokenScreen> {
                   obscureText: true,
                   autofocus: true,
                   decoration: InputDecoration(
-                    labelText: l.serverTokenFieldLabel,
+                    labelText: '令牌',
                     errorText: _error,
                   ),
                   onSubmitted: (_) => _connect(),
@@ -116,7 +114,7 @@ class _ServerTokenScreenState extends ConsumerState<ServerTokenScreen> {
                           height: 20,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : Text(l.serverTokenConnect),
+                      : const Text('连接'),
                 ),
               ],
             ),

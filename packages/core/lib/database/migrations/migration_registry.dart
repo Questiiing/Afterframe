@@ -68,6 +68,7 @@ import 'migration_v66.dart';
 import 'migration_v67.dart';
 import 'migration_v68.dart';
 import 'migration_v69.dart';
+import 'migration_v70.dart';
 
 abstract final class MigrationRegistry {
   static final List<Migration> all = <Migration>[
@@ -140,6 +141,7 @@ abstract final class MigrationRegistry {
     MigrationV67(),
     MigrationV68(),
     MigrationV69(),
+    MigrationV70(),
   ];
 
   /// Schema version this build can open; newer databases must be rejected.

@@ -1,0 +1,221 @@
+import 'package:core/models/collection_item.dart';
+import 'package:core/models/data_source.dart';
+import 'package:core/models/media_type.dart';
+import 'package:core/models/movie.dart';
+import 'package:core/models/title_rating.dart';
+import 'package:core/models/tv_show.dart';
+import 'package:core/models/watch_entry.dart';
+
+import '../../../core/database/database_service.dart';
+import '../models/diary_film.dart';
+
+/// Everything the diary screens read and write. Titles live in
+/// `collection_items` (reusing the existing cache tables for poster and
+/// title), viewings in `watch_entries`, scores in `title_ratings`.
+class DiaryRepository {
+  const DiaryRepository(this._db);
+
+  final DatabaseService _db;
+
+  /// Films and shows, each with its viewing stats — unsorted; the grid sorts.
+  Future<List<DiaryFilm>> loadFilms() async {
+    final List<CollectionItem> movies = await _db.collectionDao
+        .getAllCollectionItemsWithData(mediaType: MediaType.movie);
+    final List<CollectionItem> shows = await _db.collectionDao
+        .getAllCollectionItemsWithData(mediaType: MediaType.tvShow);
+    final List<CollectionItem> items = <CollectionItem>[...movies, ...shows];
+    if (items.isEmpty) return const <DiaryFilm>[];
+
+    final Map<int, WatchStats> stats = await _db.watchEntryDao.statsAll();
+    final Map<int, TitleRating> ratings = await _db.titleRatingDao.all();
+
+    return <DiaryFilm>[
+      for (final CollectionItem item in items)
+        DiaryFilm(
+          item: item,
+          stats: stats[item.id] ?? WatchStats.empty,
+          rating: ratings[item.id],
+        ),
+    ];
+  }
+
+  Future<DiaryFilm?> loadFilm(int itemId) async {
+    final CollectionItem? item =
+        await _db.collectionDao.getCollectionItemById(itemId);
+    if (item == null) return null;
+    final List<CollectionItem> hydrated =
+        await _db.collectionDao.getItemsWithDataByRowIds(<int>[itemId]);
+    final CollectionItem resolved =
+        hydrated.isEmpty ? item : hydrated.first;
+    final Map<int, WatchStats> stats = await _db.watchEntryDao.statsAll();
+    return DiaryFilm(
+      item: resolved,
+      stats: stats[itemId] ?? WatchStats.empty,
+      rating: await _db.titleRatingDao.get(itemId),
+    );
+  }
+
+  Future<List<WatchEntry>> viewings(int itemId) =>
+      _db.watchEntryDao.forItem(itemId);
+
+  /// Every viewing in [from]..[to] inclusive — the calendar feed.
+  Future<List<WatchEntry>> viewingsBetween(DateTime from, DateTime to) =>
+      _db.watchEntryDao.between(from, to);
+
+  Future<int> logViewing({
+    required int itemId,
+    required DateTime watchedOn,
+    double? rating,
+    String? note,
+  }) {
+    final String? trimmed =
+        (note == null || note.trim().isEmpty) ? null : note.trim();
+    return _db.watchEntryDao.insert(
+      WatchEntry(
+        itemId: itemId,
+        watchedOn: WatchEntry.dayOnly(watchedOn),
+        rating: rating,
+        note: trimmed,
+        createdAt: DateTime.now(),
+      ),
+    );
+  }
+
+  Future<void> updateViewing(WatchEntry entry) {
+    final String? trimmed = (entry.note == null || entry.note!.trim().isEmpty)
+        ? null
+        : entry.note!.trim();
+    return _db.watchEntryDao.update(
+      entry.copyWith(note: trimmed),
+    );
+  }
+
+  Future<void> deleteViewing(int id) => _db.watchEntryDao.delete(id);
+
+  /// Adds a film to the diary (uncategorised — 余帧 has no collections).
+  /// Returns the item id, existing or new.
+  Future<int> addMovie(
+    Movie movie, {
+    DateTime? watchedOn,
+    double? rating,
+    String? note,
+  }) async {
+    await _db.movieDao.upsertMovie(movie);
+    final int itemId = await _ensureItem(
+      mediaType: MediaType.movie,
+      externalId: movie.tmdbId,
+      source: movie.source,
+    );
+    await _logIfDated(itemId, watchedOn, rating, note);
+    return itemId;
+  }
+
+  Future<int> addTvShow(
+    TvShow show, {
+    DateTime? watchedOn,
+    double? rating,
+    String? note,
+  }) async {
+    await _db.tvShowDao.upsertTvShow(show);
+    final int itemId = await _ensureItem(
+      mediaType: MediaType.tvShow,
+      externalId: show.tmdbId,
+      source: show.source,
+    );
+    await _logIfDated(itemId, watchedOn, rating, note);
+    return itemId;
+  }
+
+  /// Manual entry: no upstream id, so the title is stored as an override on a
+  /// placeholder row of its own.
+  Future<int> addManualFilm({
+    required String title,
+    required MediaType mediaType,
+    required DateTime watchedOn,
+    double? rating,
+    String? note,
+  }) async {
+    final int externalId = -DateTime.now().millisecondsSinceEpoch;
+    final int? itemId = await _db.addItemToCollection(
+      collectionId: null,
+      mediaType: mediaType,
+      externalId: externalId,
+      source: DataSource.local,
+    );
+    final int resolvedId = itemId ?? externalId;
+    await _db.collectionDao.setItemOverrideName(resolvedId, title.trim());
+    await _logIfDated(resolvedId, watchedOn, rating, note);
+    return resolvedId;
+  }
+
+  Future<void> _logIfDated(
+    int itemId,
+    DateTime? watchedOn,
+    double? rating,
+    String? note,
+  ) async {
+    if (watchedOn == null) return;
+    await logViewing(
+      itemId: itemId,
+      watchedOn: watchedOn,
+      rating: rating,
+      note: note,
+    );
+  }
+
+  Future<int> _ensureItem({
+    required MediaType mediaType,
+    required int externalId,
+    required DataSource source,
+  }) async {
+    final CollectionItem? existing = await _db.collectionDao.findCollectionItem(
+      collectionId: null,
+      mediaType: mediaType,
+      externalId: externalId,
+      source: source,
+    );
+    if (existing != null) return existing.id;
+    final int? id = await _db.addItemToCollection(
+      collectionId: null,
+      mediaType: mediaType,
+      externalId: externalId,
+      source: source,
+    );
+    return id ?? externalId;
+  }
+
+  Future<void> setCover(int itemId, String? url) =>
+      _db.collectionDao.setItemOverrideCoverUrl(itemId, url);
+
+  Future<void> rename(int itemId, String? name) =>
+      _db.collectionDao.setItemOverrideName(itemId, name);
+
+  /// Removes the title and everything hanging off it.
+  Future<void> deleteFilm(int itemId) async {
+    await _db.watchEntryDao.deleteForItem(itemId);
+    await _db.titleRatingDao.deleteForItem(itemId);
+    await _db.collectionDao.removeItemFromCollection(itemId);
+  }
+
+  /// Merges instead of replacing: 豆瓣 和 IMDb 是两条独立的抓取链路，一边失败
+  /// 不能把之前存下来的另一边分数一起抹掉。
+  Future<void> saveRating(TitleRating rating) async {
+    final TitleRating? existing = await _db.titleRatingDao.get(rating.itemId);
+    if (existing == null) {
+      await _db.titleRatingDao.upsert(rating);
+      return;
+    }
+    await _db.titleRatingDao.upsert(
+      TitleRating(
+        itemId: rating.itemId,
+        doubanId: rating.doubanId ?? existing.doubanId,
+        doubanRating: rating.doubanRating ?? existing.doubanRating,
+        imdbId: rating.imdbId ?? existing.imdbId,
+        imdbRating: rating.imdbRating ?? existing.imdbRating,
+        updatedAt: rating.updatedAt,
+      ),
+    );
+  }
+
+  Future<TitleRating?> ratingFor(int itemId) => _db.titleRatingDao.get(itemId);
+}

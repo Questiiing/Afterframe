@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tonkatsu_box/core/services/api_key_initializer.dart';
 import 'package:tonkatsu_box/features/settings/providers/settings_provider.dart';
-import 'package:tonkatsu_box/l10n/app_localizations.dart';
 import 'package:tonkatsu_box/shared/theme/app_theme.dart';
 
 class _DefaultSettingsNotifier extends SettingsNotifier {
@@ -53,8 +53,12 @@ extension PumpApp on WidgetTester {
           // The real app theme, not a bare ThemeData — theme-driven layout
           // crashes are invisible to tests otherwise.
           theme: AppTheme.darkTheme,
-          localizationsDelegates: S.localizationsDelegates,
-          supportedLocales: S.supportedLocales,
+          localizationsDelegates: const <LocalizationsDelegate<Object>>[
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          supportedLocales: const <Locale>[Locale('en'), Locale('zh')],
           locale: const Locale('en'),
           home: child,
         ),

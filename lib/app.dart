@@ -1,25 +1,19 @@
-import 'dart:ui' as ui;
-
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/app_binding.dart';
 import 'core/logging/startup_error.dart';
-import 'core/services/backup_service.dart';
-import 'features/settings/providers/kodi_settings_provider.dart';
 import 'features/settings/providers/settings_provider.dart';
 import 'features/splash/screens/splash_screen.dart';
-import 'l10n/app_localizations.dart';
-import 'shared/gamepad/gamepad_provider.dart';
+import 'shared/constants/platform_features.dart';
 import 'shared/theme/app_colors.dart';
 import 'shared/theme/app_theme.dart';
-import 'shared/constants/platform_features.dart';
 import 'shared/theme/app_theme_id.dart';
 import 'shared/widgets/ui_scale_scope.dart';
 
-/// Root app widget. A top-level [Listener] watches mouse movement to switch
-/// [InputMode] (gamepad ↔ mouse).
+/// Root app widget.
 class TonkatsuBoxApp extends ConsumerStatefulWidget {
   const TonkatsuBoxApp({super.key});
 
@@ -28,23 +22,11 @@ class TonkatsuBoxApp extends ConsumerStatefulWidget {
 }
 
 class _TonkatsuBoxAppState extends ConsumerState<TonkatsuBoxApp> {
-  late final AppLifecycleListener _lifecycleListener;
-
   @override
   void initState() {
     super.initState();
     // The browser zooms on Ctrl+wheel itself; doubling it would compound.
     if (!kIsWebBuild) TonkatsuBinding.onCtrlWheel = _onCtrlWheel;
-    _lifecycleListener = AppLifecycleListener(
-      // Veto OS-level close requests while a restore is mid-flight so SQLite
-      // can't be cut off mid-write; forced kills still bypass this.
-      onExitRequested: () async {
-        if (ref.read(restoreInProgressProvider)) {
-          return ui.AppExitResponse.cancel;
-        }
-        return ui.AppExitResponse.exit;
-      },
-    );
   }
 
   @override
@@ -52,7 +34,6 @@ class _TonkatsuBoxAppState extends ConsumerState<TonkatsuBoxApp> {
     if (TonkatsuBinding.onCtrlWheel == _onCtrlWheel) {
       TonkatsuBinding.onCtrlWheel = null;
     }
-    _lifecycleListener.dispose();
     super.dispose();
   }
 
@@ -77,40 +58,36 @@ class _TonkatsuBoxAppState extends ConsumerState<TonkatsuBoxApp> {
     AppColors.palette = themeId.palette;
     final ThemeData theme = AppTheme.build(themeId.palette);
 
-    // Kodi sync provider is lazy — a read is required to start it.
-    ref.read(kodiSettingsProvider);
-
-    return Listener(
-      onPointerHover: (_) {
-        ref.read(inputModeProvider.notifier).setMouseMode();
+    return MaterialApp(
+      key: ValueKey<AppThemeId>(themeId),
+      title: '余帧',
+      debugShowCheckedModeBanner: false,
+      theme: theme,
+      locale: Locale(appLanguage),
+      supportedLocales: const <Locale>[Locale('zh'), Locale('en')],
+      localizationsDelegates: const <LocalizationsDelegate<Object>>[
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      // The tiled background is applied via PageTransitionsTheme
+      // (each route gets its own opaque DecoratedBox).
+      home: const SplashScreen(),
+      // A fatal startup error (failed migration, pre-first-frame throw)
+      // paints over the whole UI instead of leaving a frozen splash logo.
+      builder: (BuildContext context, Widget? child) {
+        return ValueListenableBuilder<StartupErrorInfo?>(
+          valueListenable: startupError,
+          builder: (BuildContext context, StartupErrorInfo? info, _) {
+            if (info == null) {
+              return UiScaleScope(
+                child: _TextScaleScope(child: child ?? const SizedBox.shrink()),
+              );
+            }
+            return StartupErrorView(info: info);
+          },
+        );
       },
-      child: MaterialApp(
-        key: ValueKey<AppThemeId>(themeId),
-        title: 'Tonkatsu Box',
-        debugShowCheckedModeBanner: false,
-        theme: theme,
-        locale: Locale(appLanguage),
-        supportedLocales: S.supportedLocales,
-        localizationsDelegates: S.localizationsDelegates,
-        // The tiled background is applied via PageTransitionsTheme
-        // (each route gets its own opaque DecoratedBox).
-        home: const SplashScreen(),
-        // A fatal startup error (failed migration, pre-first-frame throw)
-        // paints over the whole UI instead of leaving a frozen splash logo.
-        builder: (BuildContext context, Widget? child) {
-          return ValueListenableBuilder<StartupErrorInfo?>(
-            valueListenable: startupError,
-            builder: (BuildContext context, StartupErrorInfo? info, _) {
-              if (info == null) {
-                return UiScaleScope(
-                  child: _TextScaleScope(child: child ?? const SizedBox.shrink()),
-                );
-              }
-              return StartupErrorView(info: info);
-            },
-          );
-        },
-      ),
     );
   }
 }

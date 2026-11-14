@@ -12,7 +12,6 @@ import 'core/app_binding.dart';
 import 'core/logging/app_logger.dart';
 import 'core/logging/startup_error.dart';
 import 'core/services/api_key_initializer.dart';
-import 'core/services/collection_hero_service.dart';
 import 'core/services/platform_init_io.dart'
     if (dart.library.js_interop) 'core/services/platform_init_web.dart';
 import 'core/selfhost/server_auth_token.dart';
@@ -25,7 +24,6 @@ import 'shared/constants/platform_features.dart';
 late SharedPreferences _prefs;
 late ApiKeys _apiKeys;
 late ProfilesData _profilesData;
-late String _heroDir;
 
 Future<void> main() async {
   AppLogger.init();
@@ -83,7 +81,6 @@ Future<void> _loadAppState() async {
   await profileService.migrateIfNeeded();
   _profilesData = await profileService.loadProfiles();
 
-  _heroDir = await CollectionHeroService.resolveRoot();
 }
 
 /// In-process restart for mobile: swaps the [ProviderScope]'s [Key] to rebuild
@@ -121,7 +118,6 @@ class _AppRestartScopeState extends State<AppRestartScope> {
       overrides: <Override>[
         sharedPreferencesProvider.overrideWithValue(_prefs),
         apiKeysProvider.overrideWithValue(_apiKeys),
-        collectionsHeroDirProvider.overrideWithValue(_heroDir),
         profilesDataProvider.overrideWith(
           (Ref ref) => _profilesData,
         ),

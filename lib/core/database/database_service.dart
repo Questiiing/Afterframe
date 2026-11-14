@@ -20,10 +20,12 @@ import 'package:core/database/dao/mood_grid_dao.dart';
 import 'package:core/database/dao/movie_dao.dart';
 import 'package:core/database/dao/stats_dao.dart';
 import 'package:core/database/dao/tier_list_dao.dart';
+import 'package:core/database/dao/title_rating_dao.dart';
 import 'package:core/database/dao/tracked_release_dao.dart';
 import 'package:core/database/dao/tracker_dao.dart';
 import 'package:core/database/dao/tv_show_dao.dart';
 import 'package:core/database/dao/visual_novel_dao.dart';
+import 'package:core/database/dao/watch_entry_dao.dart';
 import 'package:core/database/dao/wishlist_dao.dart';
 import 'package:core/database/database_opener.dart';
 import 'package:core/database/migrations/migration.dart';
@@ -216,6 +218,12 @@ class DatabaseService {
 
   late final CustomMediaDao customMediaDao =
       _remote?.customMediaDao ?? CustomMediaDao(() => database);
+
+  /// Local-only: the diary log has no server-side counterpart.
+  late final WatchEntryDao watchEntryDao = WatchEntryDao(() => database);
+
+  /// Local-only: 豆瓣 / IMDb badges, refreshed from the network.
+  late final TitleRatingDao titleRatingDao = TitleRatingDao(() => database);
 
   late final CollectionDao collectionDao =
       _remote?.collectionDao ??

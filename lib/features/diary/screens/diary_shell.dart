@@ -1,0 +1,64 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../shared/theme/app_colors.dart';
+import 'diary_calendar_screen.dart';
+import 'diary_home_screen.dart';
+import 'diary_settings_screen.dart';
+
+/// Three tabs, nothing else: 首页 / 日历 / 设置.
+class DiaryShell extends ConsumerStatefulWidget {
+  const DiaryShell({super.key, this.initialTab = 0});
+
+  final int initialTab;
+
+  @override
+  ConsumerState<DiaryShell> createState() => _DiaryShellState();
+}
+
+class _DiaryShellState extends ConsumerState<DiaryShell> {
+  late int _index = widget.initialTab;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      body: IndexedStack(
+        index: _index,
+        children: const <Widget>[
+          DiaryHomeScreen(),
+          DiaryCalendarScreen(),
+          DiarySettingsScreen(),
+        ],
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _index,
+        onDestinationSelected: (int index) => setState(() => _index = index),
+        height: 60,
+        backgroundColor: AppColors.surface,
+        surfaceTintColor: Colors.transparent,
+        indicatorColor: AppColors.brand.withValues(alpha: 0.14),
+        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+        destinations: <Widget>[
+          NavigationDestination(
+            icon: Icon(Icons.grid_view_outlined, color: AppColors.textTertiary),
+            selectedIcon: Icon(Icons.grid_view_rounded, color: AppColors.brand),
+            label: '首页',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.calendar_today_outlined,
+                color: AppColors.textTertiary),
+            selectedIcon:
+                Icon(Icons.calendar_month, color: AppColors.brand),
+            label: '日历',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.settings_outlined, color: AppColors.textTertiary),
+            selectedIcon: Icon(Icons.settings, color: AppColors.brand),
+            label: '设置',
+          ),
+        ],
+      ),
+    );
+  }
+}

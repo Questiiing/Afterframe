@@ -168,6 +168,11 @@ class TmdbApi {
 
   Future<TvShow?> getTvShow(int tmdbId) => _tv.getTvShow(tmdbId);
 
+  /// Top-billed cast names — the detail page's 主演 line.
+  Future<List<String>> getMovieCast(int tmdbId) => _movies.getMovieCast(tmdbId);
+
+  Future<List<String>> getTvCast(int tmdbId) => _tv.getTvCast(tmdbId);
+
   Future<TmdbNextEpisode?> getNextEpisodeToAir(int tmdbId) =>
       _tv.getNextEpisodeToAir(tmdbId);
 

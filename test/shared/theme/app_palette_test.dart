@@ -16,15 +16,15 @@ void main() {
       expect(AppColors.background, AppPalette.dark.background);
       expect(AppColors.brand, AppPalette.dark.brand);
 
-      AppColors.palette = AppPalette.sakura;
-      expect(AppColors.background, AppPalette.sakura.background);
-      expect(AppColors.brand, AppPalette.sakura.brand);
+      AppColors.palette = AppPalette.light;
+      expect(AppColors.background, AppPalette.light.background);
+      expect(AppColors.brand, AppPalette.light.brand);
     });
 
     test('производные статусы следуют за палитрой', () {
-      AppColors.palette = AppPalette.sakura;
-      expect(AppColors.statusCompleted, AppPalette.sakura.success);
-      expect(AppColors.statusDropped, AppPalette.sakura.error);
+      AppColors.palette = AppPalette.light;
+      expect(AppColors.statusCompleted, AppPalette.light.success);
+      expect(AppColors.statusDropped, AppPalette.light.error);
     });
   });
 
@@ -35,17 +35,17 @@ void main() {
       AppColors.palette = AppPalette.dark;
       expect(AppTypography.h1.color, AppPalette.dark.textPrimary);
 
-      AppColors.palette = AppPalette.sakura;
-      expect(AppTypography.h1.color, AppPalette.sakura.textPrimary);
-      expect(AppTypography.body.color, AppPalette.sakura.textPrimary);
-      expect(AppTypography.caption.color, AppPalette.sakura.textTertiary);
+      AppColors.palette = AppPalette.light;
+      expect(AppTypography.h1.color, AppPalette.light.textPrimary);
+      expect(AppTypography.body.color, AppPalette.light.textPrimary);
+      expect(AppTypography.caption.color, AppPalette.light.textTertiary);
     });
   });
 
   group('AppTheme.build', () {
     test('brightness берётся из палитры', () {
       expect(AppTheme.build(AppPalette.dark).brightness, Brightness.dark);
-      expect(AppTheme.build(AppPalette.sakura).brightness, Brightness.light);
+      expect(AppTheme.build(AppPalette.light).brightness, Brightness.light);
     });
 
     test('darkTheme собран из тёмной палитры', () {
@@ -57,10 +57,10 @@ void main() {
     });
 
     test('colorScheme собирается из переданной палитры', () {
-      final ThemeData theme = AppTheme.build(AppPalette.sakura);
-      expect(theme.colorScheme.primary, AppPalette.sakura.brand);
-      expect(theme.colorScheme.onPrimary, AppPalette.sakura.onBrand);
-      expect(theme.colorScheme.surface, AppPalette.sakura.surface);
+      final ThemeData theme = AppTheme.build(AppPalette.light);
+      expect(theme.colorScheme.primary, AppPalette.light.brand);
+      expect(theme.colorScheme.onPrimary, AppPalette.light.onBrand);
+      expect(theme.colorScheme.surface, AppPalette.light.surface);
     });
 
     test('производные роли следуют за палитрой, как в 0.41', () {
@@ -73,7 +73,7 @@ void main() {
 
     for (final AppPalette palette in <AppPalette>[
       AppPalette.dark,
-      AppPalette.sakura,
+      AppPalette.light,
     ]) {
       group('${palette.brightness.name} palette', () {
         final ThemeData theme = AppTheme.build(palette);

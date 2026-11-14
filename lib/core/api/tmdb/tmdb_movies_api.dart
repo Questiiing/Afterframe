@@ -132,6 +132,31 @@ class TmdbMoviesApi {
     }
   }
 
+  /// Top-billed cast names for the detail page; empty when TMDB has none.
+  Future<List<String>> getMovieCast(int tmdbId, {int limit = 8}) async {
+    _client.ensureApiKey();
+
+    try {
+      final Response<dynamic> response = await _client.get(
+        '/movie/$tmdbId/credits',
+      );
+      if (response.statusCode != 200 || response.data == null) {
+        return const <String>[];
+      }
+      final Map<String, dynamic> data = response.data as Map<String, dynamic>;
+      final List<dynamic> cast =
+          (data['cast'] as List<dynamic>?) ?? const <dynamic>[];
+      return cast
+          .take(limit)
+          .map((dynamic item) =>
+              (item as Map<String, dynamic>)['name'] as String? ?? '')
+          .where((String name) => name.isNotEmpty)
+          .toList();
+    } on DioException {
+      return const <String>[];
+    }
+  }
+
   Future<List<Movie>> getPopularMovies({int page = 1}) async {
     _client.ensureApiKey();
 
