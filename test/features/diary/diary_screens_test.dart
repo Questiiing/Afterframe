@@ -86,6 +86,8 @@ class _DelayedRatings implements DiaryRatingService {
   final Completer<(TitleRating, String?)> response =
       Completer<(TitleRating, String?)>();
   int calls = 0;
+  bool? requestedDouban;
+  bool? requestedImdb;
 
   @override
   Future<(TitleRating, String?)> fetch({
@@ -96,8 +98,12 @@ class _DelayedRatings implements DiaryRatingService {
     String? imdbId,
     int? tmdbId,
     bool isTv = false,
+    bool fetchDouban = true,
+    bool fetchImdb = true,
   }) {
     calls++;
+    requestedDouban = fetchDouban;
+    requestedImdb = fetchImdb;
     return response.future;
   }
 
@@ -137,7 +143,7 @@ void main() {
         const DiaryDetailScreen(itemId: 1),
         overrides: <Override>[
           diaryRepositoryProvider.overrideWithValue(repo),
-        diaryRatingServiceProvider.overrideWithValue(_DelayedRatings()),
+          diaryRatingServiceProvider.overrideWithValue(_DelayedRatings()),
           diaryCreditsProvider.overrideWith(
             (Ref ref, DiaryCreditsKey key) async =>
                 const TmdbCredits(directors: <String>['测试导演']),
@@ -303,8 +309,8 @@ void main() {
       final DiaryFilmsNotifier diary = container.read(
         diaryFilmsProvider.notifier,
       );
-      final Future<void> fill = diary.fillMissingRatings();
-      final Future<void> refresh = diary.refreshRatings(1, force: true);
+      final Future<void> fill = diary.refreshRatings(1);
+      final Future<void> refresh = diary.refreshRatings(1);
       ratings.response.complete((
         TitleRating(
           itemId: 1,
@@ -316,10 +322,49 @@ void main() {
       ));
       await Future.wait(<Future<void>>[fill, refresh]);
       expect(ratings.calls, 1);
+      expect(ratings.requestedDouban, isFalse);
+      expect(ratings.requestedImdb, isTrue);
       expect(
         container.read(diaryFilmsProvider).requireValue.single.imdbRating,
         9.3,
       );
+    },
+  );
+
+  test(
+    'an empty rating response survives restart and manual refresh bypasses the wait',
+    () async {
+      final _DiaryRepository repo = _DiaryRepository(film: _film(_movie));
+      final _DelayedRatings ratings = _DelayedRatings();
+      Future<void> refresh({bool force = false}) async {
+        final ProviderContainer container = ProviderContainer(
+          overrides: <Override>[
+            diaryRepositoryProvider.overrideWithValue(repo),
+            diaryRatingServiceProvider.overrideWithValue(ratings),
+          ],
+        );
+        try {
+          await container.read(diaryFilmsProvider.future);
+          await container
+              .read(diaryFilmsProvider.notifier)
+              .refreshRatings(1, force: force);
+        } finally {
+          container.dispose();
+        }
+      }
+
+      ratings.response.complete((
+        TitleRating(itemId: 1, updatedAt: DateTime(2020)),
+        'offline',
+      ));
+      await refresh();
+      expect(repo.film?.rating?.attemptedAt, isNotNull);
+      await refresh();
+      expect(ratings.calls, 1);
+      await refresh(force: true);
+      expect(ratings.calls, 2);
+      expect(ratings.requestedDouban, isTrue);
+      expect(ratings.requestedImdb, isTrue);
     },
   );
 }

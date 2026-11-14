@@ -434,8 +434,7 @@ class _DiaryDetailScreenState extends ConsumerState<DiaryDetailScreen> {
   }
 
   TmdbCredits _credits(DiaryFilm film) {
-    final int? tmdbId =
-        film.item.movie?.tmdbId ?? film.item.tvShow?.tmdbId;
+    final int? tmdbId = film.tmdbId;
     if (tmdbId == null || tmdbId <= 0) return const TmdbCredits();
     return ref
             .watch(diaryCreditsProvider((tmdbId: tmdbId, isTv: film.isTv)))
@@ -671,7 +670,9 @@ class _FactsSection extends StatelessWidget {
     add('豆瓣', formatScore(film.doubanRating));
     add('IMDb', formatScore(film.imdbRating));
     final DateTime? updated = film.rating?.updatedAt;
-    if (updated != null) add('评分更新', formatDiaryDate(updated));
+    if (updated != null && (film.doubanRating != null || film.imdbRating != null)) {
+      add('评分更新', formatDiaryDate(updated));
+    }
 
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),

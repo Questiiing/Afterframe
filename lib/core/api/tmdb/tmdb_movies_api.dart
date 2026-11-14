@@ -150,9 +150,9 @@ class TmdbMoviesApi {
   }
 
   Future<List<String>> getMovieCast(int tmdbId, {int limit = 8}) async =>
-      (await getMovieCredits(tmdbId, castLimit: limit)).cast;
+      (await getMovieCredits(tmdbId, castLimit: limit))?.cast ?? const <String>[];
 
-  Future<TmdbCredits> getMovieCredits(int tmdbId, {int castLimit = 8}) async {
+  Future<TmdbCredits?> getMovieCredits(int tmdbId, {int castLimit = 8}) async {
     _client.ensureApiKey();
 
     try {
@@ -160,11 +160,12 @@ class TmdbMoviesApi {
         '/movie/$tmdbId/credits',
       );
       final Object? data = response.data;
-      return response.statusCode == 200 && data is Map<String, dynamic>
+      return response.statusCode == 200 && data is Map<String, dynamic> &&
+              data['cast'] is List<dynamic> && data['crew'] is List<dynamic>
           ? TmdbCredits.fromJson(data, castLimit: castLimit)
-          : const TmdbCredits();
+          : null;
     } on DioException {
-      return const TmdbCredits();
+      return null;
     }
   }
 

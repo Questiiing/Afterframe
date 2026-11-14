@@ -35,8 +35,10 @@ class DiaryRatingService {
     String? imdbId,
     int? tmdbId,
     bool isTv = false,
+    bool fetchDouban = true,
+    bool fetchImdb = true,
   }) async {
-    final String? resolvedImdbId = imdbId == null || imdbId.isEmpty
+    final String? resolvedImdbId = fetchImdb && (imdbId == null || imdbId.isEmpty)
         ? await _findImdbId(tmdbId, title, isTv: isTv)
         : imdbId;
     final ExternalRatings result = await _lookup.fetch(
@@ -44,6 +46,8 @@ class DiaryRatingService {
       year: year,
       knownDoubanId: doubanId,
       knownImdbId: resolvedImdbId,
+      fetchDouban: fetchDouban,
+      fetchImdb: fetchImdb,
     );
     return (
       TitleRating(

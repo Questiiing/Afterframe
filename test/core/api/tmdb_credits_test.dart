@@ -48,8 +48,8 @@ void main() {
         ),
       );
       final TmdbApi api = TmdbApi(dio: dio)..setApiKey('test');
-      final TmdbCredits movie = await api.getCredits(1, isTv: false);
-      final TmdbCredits series = await api.getCredits(1, isTv: true);
+    final TmdbCredits movie = (await api.getCredits(1, isTv: false))!;
+    final TmdbCredits series = (await api.getCredits(1, isTv: true))!;
       expect(movie.directors, <String>['电影导演']);
       expect(series.directors, <String>['剧集导演']);
       expect(movie.cast, <String>['主演']);

@@ -1,11 +1,19 @@
+import 'dart:io';
+
 import 'package:core/database/database_opener.dart';
+import 'package:core/database/migrations/migration.dart';
+import 'package:core/database/migrations/migration_registry.dart';
+import 'package:core/database/migrations/migration_runner.dart';
 import 'package:core/models/movie.dart';
 import 'package:core/models/title_rating.dart';
 import 'package:core/models/watch_entry.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:tonkatsu_box/core/api/tmdb_api.dart';
 import 'package:tonkatsu_box/core/database/database_service.dart';
 import 'package:tonkatsu_box/features/diary/data/diary_repository.dart';
+import 'package:tonkatsu_box/features/diary/providers/diary_providers.dart';
 
 class _TestDatabase extends DatabaseService {
   _TestDatabase(this.db);
@@ -14,6 +22,18 @@ class _TestDatabase extends DatabaseService {
 
   @override
   Future<Database> get database async => db;
+}
+
+class _CreditsApi extends TmdbApi {
+  int calls = 0;
+
+  @override
+  Future<TmdbCredits?> getCredits(int tmdbId, {required bool isTv}) async {
+    calls++;
+    return calls == 1
+        ? null
+        : const TmdbCredits(cast: <String>['演员'], directors: <String>['导演']);
+  }
 }
 
 void main() {
@@ -85,5 +105,80 @@ void main() {
     await repo.deleteFilm(id);
     await repo.saveRating(imdb);
     expect(await repo.ratingFor(id), isNull);
+  });
+
+  test(
+    'credits are cached across sessions after a successful response',
+    () async {
+      final _CreditsApi api = _CreditsApi()..setApiKey('test');
+      const DiaryCreditsKey key = (tmdbId: 11, isTv: true);
+      Future<TmdbCredits> openDetail() async {
+        final ProviderContainer container = ProviderContainer(
+          overrides: <Override>[
+            diaryRepositoryProvider.overrideWithValue(repo),
+            tmdbApiProvider.overrideWithValue(api),
+          ],
+        );
+        try {
+          return await container.read(diaryCreditsProvider(key).future);
+        } finally {
+          container.dispose();
+        }
+      }
+
+      expect((await openDetail()).cast, isEmpty);
+      expect(await repo.loadCredits(11, true, 'zh-CN'), isNull);
+      expect((await openDetail()).cast, <String>['演员']);
+      api.clearApiKey();
+      expect((await openDetail()).directors, <String>['导演']);
+      expect(api.calls, 2);
+      expect(await repo.loadCredits(11, false, 'zh-CN'), isNull);
+    },
+  );
+
+  test('upgrades a 0.1.3 database with existing viewings and scores', () async {
+    final Directory scratch = Directory.systemTemp.createTempSync(
+      'afterframe-',
+    );
+    addTearDown(() => scratch.deleteSync(recursive: true));
+    final String path = '${scratch.path}/diary.db';
+    final Database old = await databaseFactoryFfi.openDatabase(
+      path,
+      options: OpenDatabaseOptions(
+        version: 70,
+        onCreate: (Database db, int version) => MigrationRunner.run(
+          db,
+          MigrationRegistry.all.where(
+            (Migration migration) => migration.version <= version,
+          ),
+          fromVersion: 0,
+          toVersion: version,
+        ),
+      ),
+    );
+    final DiaryRepository oldRepo = DiaryRepository(_TestDatabase(old));
+    final int id = await oldRepo.addMovie(
+      movie,
+      watchedOn: DateTime(2025, 6, 15),
+      note: '旧记录',
+    );
+    await old.insert('title_ratings', <String, Object?>{
+      'item_id': id,
+      'douban_rating': 9.5,
+      'updated_at': 123,
+    });
+    await old.close();
+
+    final Database upgraded = await openAppDatabase(
+      factory: databaseFactoryFfi,
+      path: path,
+    );
+    addTearDown(upgraded.close);
+    final DiaryRepository newRepo = DiaryRepository(_TestDatabase(upgraded));
+    expect(await upgraded.getVersion(), 71);
+    expect((await newRepo.viewings(id)).single.note, '旧记录');
+    final TitleRating rating = (await newRepo.ratingFor(id))!;
+    expect(rating.doubanRating, 9.5);
+    expect(rating.attemptedAt, isNull);
   });
 }

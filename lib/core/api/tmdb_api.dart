@@ -181,7 +181,7 @@ class TmdbApi {
 
   Future<List<String>> getTvCast(int tmdbId) => _tv.getTvCast(tmdbId);
 
-  Future<TmdbCredits> getCredits(int tmdbId, {required bool isTv}) =>
+  Future<TmdbCredits?> getCredits(int tmdbId, {required bool isTv}) =>
       isTv ? _tv.getTvCredits(tmdbId) : _movies.getMovieCredits(tmdbId);
 
   Future<TmdbNextEpisode?> getNextEpisodeToAir(int tmdbId) =>

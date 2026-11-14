@@ -5,7 +5,10 @@ import 'package:core/models/movie.dart';
 import 'package:core/models/title_rating.dart';
 import 'package:core/models/tv_show.dart';
 import 'package:core/models/watch_entry.dart';
+import 'package:core/utils/json_list.dart';
+import 'package:sqflite_common/sqlite_api.dart';
 
+import '../../../core/api/tmdb_api.dart';
 import '../../../core/database/database_service.dart';
 import '../models/diary_film.dart';
 import '../utils/diary_format.dart';
@@ -220,4 +223,38 @@ class DiaryRepository {
       _db.titleRatingDao.upsert(rating);
 
   Future<TitleRating?> ratingFor(int itemId) => _db.titleRatingDao.get(itemId);
+
+  Future<TmdbCredits?> loadCredits(int tmdbId, bool isTv, String language) async {
+    final Database db = await _db.database;
+    final List<Map<String, Object?>> rows = await db.query(
+      'diary_tmdb_credits',
+      where: 'tmdb_id = ? AND is_tv = ? AND language = ?',
+      whereArgs: <Object?>[tmdbId, isTv ? 1 : 0, language],
+    );
+    if (rows.isEmpty) return null;
+    return TmdbCredits(
+      cast: decodeJsonStringList(rows.single['cast_names']),
+      directors: decodeJsonStringList(rows.single['director_names']),
+    );
+  }
+
+  Future<void> saveCredits(
+    int tmdbId,
+    bool isTv,
+    String language,
+    TmdbCredits credits,
+  ) async {
+    final Database db = await _db.database;
+    await db.insert(
+      'diary_tmdb_credits',
+      <String, Object?>{
+        'tmdb_id': tmdbId,
+        'is_tv': isTv ? 1 : 0,
+        'language': language,
+        'cast_names': encodeJsonStringList(credits.cast),
+        'director_names': encodeJsonStringList(credits.directors),
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
 }

@@ -1,4 +1,5 @@
 import 'package:core/models/collection_item.dart';
+import 'package:core/models/data_source.dart';
 import 'package:core/models/media_type.dart';
 import 'package:core/models/title_rating.dart';
 import 'package:core/models/watch_entry.dart';
@@ -25,6 +26,12 @@ class DiaryFilm {
 
   String get ratingSearchTitle =>
       item.movie?.title ?? item.tvShow?.title ?? title;
+
+  int? get tmdbId {
+    final DataSource? source = item.movie?.source ?? item.tvShow?.source;
+    if (source != DataSource.tmdb) return null;
+    return item.movie?.tmdbId ?? item.tvShow?.tmdbId;
+  }
 
   int? get year => item.movie?.releaseYear ?? item.tvShow?.firstAirYear;
 

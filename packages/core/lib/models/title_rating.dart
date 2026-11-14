@@ -7,6 +7,7 @@ class TitleRating {
     this.imdbId,
     this.imdbRating,
     required this.updatedAt,
+    this.attemptedAt,
   });
 
   factory TitleRating.fromDb(Map<String, dynamic> row) => TitleRating(
@@ -18,6 +19,9 @@ class TitleRating {
         updatedAt: DateTime.fromMillisecondsSinceEpoch(
           (row['updated_at'] as int?) ?? 0,
         ),
+        attemptedAt: row['attempted_at'] is int
+            ? DateTime.fromMillisecondsSinceEpoch(row['attempted_at'] as int)
+            : null,
       );
 
   final int itemId;
@@ -30,6 +34,7 @@ class TitleRating {
   /// 十分制；null = 没抓到。
   final double? imdbRating;
   final DateTime updatedAt;
+  final DateTime? attemptedAt;
 
   bool get isEmpty => doubanRating == null && imdbRating == null;
 
@@ -40,5 +45,6 @@ class TitleRating {
         'imdb_id': imdbId,
         'imdb_rating': imdbRating,
         'updated_at': updatedAt.millisecondsSinceEpoch,
+        'attempted_at': attemptedAt?.millisecondsSinceEpoch,
       };
 }

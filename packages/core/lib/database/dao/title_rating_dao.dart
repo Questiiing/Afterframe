@@ -52,6 +52,7 @@ class TitleRatingDao {
           'douban_rating',
           'imdb_id',
           'imdb_rating',
+          'attempted_at',
         },
       );
       await txn.rawInsert(upsert.sql, upsert.args);

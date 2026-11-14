@@ -92,18 +92,20 @@ class ExternalRatingLookup {
     }
   }
 
-  /// 一次抓全：豆瓣评分 +（顺带从豆瓣页拿到的）IMDb id + IMDb 评分。
-  /// knownDoubanId / knownImdbId 有就跳过对应搜索。
+  /// Fetch the selected scores, reusing known site IDs.
   Future<ExternalRatings> fetch({
     required String title,
     int? year,
     String? knownDoubanId,
     String? knownImdbId,
+    bool fetchDouban = true,
+    bool fetchImdb = true,
   }) async {
     final List<String> errors = <String>[];
-    final String? doubanId =
-        _normalizeDoubanId(knownDoubanId) ??
-        await _searchDoubanId(title, year, errors);
+    final String? doubanId = fetchDouban
+        ? _normalizeDoubanId(knownDoubanId) ??
+            await _searchDoubanId(title, year, errors)
+        : null;
     final _DoubanPage page = doubanId == null
         ? const _DoubanPage()
         : await _fetchDoubanPage(doubanId);
@@ -111,7 +113,7 @@ class ExternalRatingLookup {
     if (pageError != null) {
       errors.add(pageError);
     }
-    final String? imdbId = _normalizeImdbId(knownImdbId);
+    final String? imdbId = fetchImdb ? _normalizeImdbId(knownImdbId) : null;
     final _ImdbPage imdb = imdbId == null
         ? const _ImdbPage()
         : await _fetchImdbPage(imdbId);

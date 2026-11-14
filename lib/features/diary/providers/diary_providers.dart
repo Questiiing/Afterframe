@@ -6,9 +6,12 @@ import 'package:core/models/title_rating.dart';
 import 'package:core/models/tv_show.dart';
 import 'package:core/models/watch_entry.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/api/tmdb_api.dart';
 import '../../../core/database/database_service.dart';
+import '../../settings/providers/profile_provider.dart';
+import '../../settings/providers/settings_provider.dart';
 import '../data/diary_rating_service.dart';
 import '../data/diary_repository.dart';
 import '../models/diary_film.dart';
@@ -96,7 +99,8 @@ final AsyncNotifierProvider<DiaryFilmsNotifier, List<DiaryFilm>>
 /// reload so the grid, calendar and stats stay in step.
 class DiaryFilmsNotifier extends AsyncNotifier<List<DiaryFilm>> {
   DiaryRepository get _repo => ref.read(diaryRepositoryProvider);
-  final Map<int, Future<void>> _ratingRequests = <int, Future<void>>{};
+  final Map<int, ({Future<void> result, bool forced})> _ratingRequests =
+      <int, ({Future<void> result, bool forced})>{};
   int _reloadId = 0;
 
   @override
@@ -120,10 +124,14 @@ class DiaryFilmsNotifier extends AsyncNotifier<List<DiaryFilm>> {
   }
 
   Future<void> refreshRatings(int itemId, {bool force = false}) async {
-    final Future<void>? pending = _ratingRequests[itemId];
-    if (pending != null) return pending;
+    final ({Future<void> result, bool forced})? pending = _ratingRequests[itemId];
+    if (pending != null) {
+      await pending.result;
+      if (force && !pending.forced) await refreshRatings(itemId, force: true);
+      return;
+    }
     final Future<void> request = _fetchRatings(itemId, force: force);
-    _ratingRequests[itemId] = request;
+    _ratingRequests[itemId] = (result: request, forced: force);
     try {
       await request;
     } finally {
@@ -136,6 +144,12 @@ class DiaryFilmsNotifier extends AsyncNotifier<List<DiaryFilm>> {
     try {
       final DiaryFilm? film = await repo.loadFilm(itemId);
       if (film == null || (!force && !film.hasMissingExternalRating)) return;
+      final DateTime? attemptedAt = film.rating?.attemptedAt;
+      if (!force &&
+          attemptedAt != null &&
+          DateTime.now().isBefore(attemptedAt.add(const Duration(hours: 24)))) {
+        return;
+      }
       final (TitleRating rating, String? _) =
           await ref.read(diaryRatingServiceProvider).fetch(
                 itemId: film.itemId,
@@ -143,11 +157,25 @@ class DiaryFilmsNotifier extends AsyncNotifier<List<DiaryFilm>> {
                 year: film.year,
                 doubanId: film.rating?.doubanId,
                 imdbId: film.rating?.imdbId,
-                tmdbId: film.item.movie?.tmdbId ?? film.item.tvShow?.tmdbId,
+                tmdbId: film.tmdbId,
                 isTv: film.isTv,
+                fetchDouban: force || film.doubanRating == null,
+                fetchImdb: force || film.imdbRating == null,
               );
+      await repo.saveRating(
+        TitleRating(
+          itemId: itemId,
+          doubanId: rating.doubanId,
+          doubanRating: rating.doubanRating,
+          imdbId: rating.imdbId,
+          imdbRating: rating.imdbRating,
+          updatedAt: rating.isEmpty
+              ? film.rating?.updatedAt ?? DateTime.fromMillisecondsSinceEpoch(0)
+              : rating.updatedAt,
+          attemptedAt: DateTime.now(),
+        ),
+      );
       if (!rating.isEmpty) {
-        await repo.saveRating(rating);
         await reload();
       }
     } catch (_) {
@@ -157,18 +185,26 @@ class DiaryFilmsNotifier extends AsyncNotifier<List<DiaryFilm>> {
 
   bool _titlesRefreshed = false;
 
-  /// 早先的记录是按俄语片名缓存的，每次启动重取一遍元数据。
+  /// Only titles cached in Russian need the legacy localization repair.
   Future<void> refreshLocalizedTitles() async {
     if (_titlesRefreshed) return;
     _titlesRefreshed = true;
+    final SharedPreferences prefs = ref.read(sharedPreferencesProvider);
+    final String profileId = ref.read(currentProfileProvider).id;
+    final String marker = 'diary_localized_titles_v1_$profileId';
+    if (prefs.getBool(marker) ?? false) return;
     final AsyncValue<List<DiaryFilm>> loaded =
         await AsyncValue.guard<List<DiaryFilm>>(() => future);
     final List<DiaryFilm> films = loaded.valueOrNull ?? const <DiaryFilm>[];
     if (films.isEmpty) return;
     final TmdbApi api = ref.read(tmdbApiProvider);
+    if (!api.hasApiKey || api.language.startsWith('ru')) return;
+    final RegExp cyrillic = RegExp(r'[\u0400-\u052f]');
     bool changed = false;
+    bool retry = false;
     for (final DiaryFilm film in films) {
-      final int? tmdbId = film.item.movie?.tmdbId ?? film.item.tvShow?.tmdbId;
+      if (!cyrillic.hasMatch(film.ratingSearchTitle)) continue;
+      final int? tmdbId = film.tmdbId;
       if (tmdbId == null || tmdbId <= 0) continue;
       try {
         if (film.isTv) {
@@ -182,10 +218,11 @@ class DiaryFilmsNotifier extends AsyncNotifier<List<DiaryFilm>> {
         }
         changed = true;
       } catch (_) {
-        // 离线就保持原样，下次启动再试。
+        retry = true;
       }
     }
     if (changed) await reload();
+    if (!retry) await prefs.setBool(marker, true);
   }
 
   Future<int> logViewing({
@@ -228,8 +265,26 @@ class DiaryFilmsNotifier extends AsyncNotifier<List<DiaryFilm>> {
       note: note,
     );
     await reload();
+    if (movie.runtime == null) unawaited(_fillMovieDetails(id));
     unawaited(refreshRatings(id));
     return id;
+  }
+
+  Future<void> _fillMovieDetails(int itemId) async {
+    final DiaryRepository repo = _repo;
+    final TmdbApi api = ref.read(tmdbApiProvider);
+    if (!api.hasApiKey) return;
+    try {
+      final DiaryFilm? film = await repo.loadFilm(itemId);
+      final int? tmdbId = film?.tmdbId;
+      if (tmdbId == null || film?.item.movie?.runtime != null) return;
+      final Movie? fresh = await api.getMovie(tmdbId);
+      if (fresh == null) return;
+      await repo.saveMovie(fresh);
+      await reload();
+    } catch (_) {
+      // Keep the search result metadata when TMDB is unavailable.
+    }
   }
 
   Future<int> addTvShow(
@@ -362,12 +417,20 @@ final FutureProviderFamily<List<WatchEntry>, int> itemViewingsProvider =
 
 typedef DiaryCreditsKey = ({int tmdbId, bool isTv});
 
-/// Load credits again when an offline detail page is reopened.
+/// A successful response is cached even when TMDB lists no credits.
 final AutoDisposeFutureProviderFamily<TmdbCredits, DiaryCreditsKey>
     diaryCreditsProvider =
     FutureProvider.autoDispose.family<TmdbCredits, DiaryCreditsKey>(
     (Ref ref, DiaryCreditsKey key) async {
   final TmdbApi api = ref.watch(tmdbApiProvider);
+  final DiaryRepository repo = ref.watch(diaryRepositoryProvider);
+  final String language = api.language;
+  final TmdbCredits? cached =
+      await repo.loadCredits(key.tmdbId, key.isTv, language);
+  if (cached != null) return cached;
   if (!api.hasApiKey) return const TmdbCredits();
-  return api.getCredits(key.tmdbId, isTv: key.isTv);
+  final TmdbCredits? fetched = await api.getCredits(key.tmdbId, isTv: key.isTv);
+  if (fetched == null) return const TmdbCredits();
+  await repo.saveCredits(key.tmdbId, key.isTv, language, fetched);
+  return fetched;
 });

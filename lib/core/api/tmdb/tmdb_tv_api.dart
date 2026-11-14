@@ -149,17 +149,18 @@ class TmdbTvApi {
     }
   }
 
-  Future<TmdbCredits> getTvCredits(int tmdbId, {int castLimit = 8}) async {
+  Future<TmdbCredits?> getTvCredits(int tmdbId, {int castLimit = 8}) async {
     _client.ensureApiKey();
     try {
       final Response<dynamic> response =
           await _client.get('/tv/$tmdbId/aggregate_credits');
       final Object? data = response.data;
-      return response.statusCode == 200 && data is Map<String, dynamic>
+      return response.statusCode == 200 && data is Map<String, dynamic> &&
+              data['cast'] is List<dynamic> && data['crew'] is List<dynamic>
           ? TmdbCredits.fromJson(data, castLimit: castLimit)
-          : const TmdbCredits();
+          : null;
     } on DioException {
-      return const TmdbCredits();
+      return null;
     }
   }
 
