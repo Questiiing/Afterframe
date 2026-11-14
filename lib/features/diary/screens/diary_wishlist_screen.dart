@@ -183,6 +183,7 @@ class _WishRow extends StatelessWidget {
                       if (film.year != null) '${film.year}',
                       film.isTv ? '剧集' : '电影',
                       '豆瓣 ${formatScore(film.doubanRating)}',
+                      'IMDb ${formatScore(film.imdbRating)}',
                     ].join(' · '),
                     style: TextStyle(
                       fontSize: 10.5,

@@ -1,19 +1,18 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:core/models/custom_media.dart';
-import 'package:core/models/title_rating.dart';
 import 'package:core/models/watch_entry.dart';
 import 'package:core/utils/cover_image_id.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/api/tmdb_api.dart';
 import '../../../core/services/image_cache_service.dart';
 import '../../../shared/theme/app_colors.dart';
 import '../../collections/widgets/custom_item/cover_image_picker.dart';
-import '../data/diary_rating_service.dart';
 import '../models/diary_film.dart';
 import '../providers/diary_providers.dart';
-import '../providers/diary_settings.dart';
 import '../utils/diary_format.dart';
 import '../widgets/diary_poster.dart';
 import '../widgets/record_sheet.dart';
@@ -37,6 +36,14 @@ class _DiaryDetailScreenState extends ConsumerState<DiaryDetailScreen> {
 
   DiaryFilmsNotifier get _notifier => ref.read(diaryFilmsProvider.notifier);
 
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_notifier.refreshRatings(widget.itemId));
+    });
+  }
+
   Future<void> _logAgain(DiaryFilm film) async {
     final WatchRecord? record = await showRecordSheet(
       context,
@@ -51,7 +58,6 @@ class _DiaryDetailScreenState extends ConsumerState<DiaryDetailScreen> {
       rating: record.rating,
       note: record.note,
     );
-    await _fillExternalRatings(film);
   }
 
   Future<void> _editViewing(DiaryFilm film, WatchEntry entry) async {
@@ -72,6 +78,7 @@ class _DiaryDetailScreenState extends ConsumerState<DiaryDetailScreen> {
         rating: record.rating,
         note: record.note,
         clearRating: record.rating == null,
+        clearNote: record.note == null,
       ),
     );
   }
@@ -120,14 +127,14 @@ class _DiaryDetailScreenState extends ConsumerState<DiaryDetailScreen> {
   }
 
   Future<void> _rename(DiaryFilm film) async {
-    final TextEditingController controller =
-        TextEditingController(text: film.title);
+    String editedName = film.title;
     final String? name = await showDialog<String>(
       context: context,
       builder: (BuildContext ctx) => AlertDialog(
         title: const Text('改片名'),
-        content: TextField(
-          controller: controller,
+        content: TextFormField(
+          initialValue: film.title,
+          onChanged: (String value) => editedName = value,
           autofocus: true,
           decoration: const InputDecoration(hintText: '片名'),
         ),
@@ -137,7 +144,7 @@ class _DiaryDetailScreenState extends ConsumerState<DiaryDetailScreen> {
             child: const Text('取消'),
           ),
           FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
+            onPressed: () => Navigator.of(ctx).pop(editedName.trim()),
             child: const Text('保存'),
           ),
         ],
@@ -184,33 +191,11 @@ class _DiaryDetailScreenState extends ConsumerState<DiaryDetailScreen> {
     return result ?? false;
   }
 
-  /// 豆瓣 / IMDb scores are looked up lazily: the first viewing triggers it,
-  /// later viewings only retry when nothing came back.
-  Future<void> _fillExternalRatings(DiaryFilm film) async {
-    if (!film.hasExternalRating) {
-      await _refreshRatings(film);
-    }
-  }
-
   Future<void> _refreshRatings(DiaryFilm film) async {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      final (TitleRating rating, String? _) =
-          await ref.read(diaryRatingServiceProvider).fetch(
-                itemId: film.itemId,
-                title: film.title,
-                year: film.year,
-                doubanId: film.rating?.doubanId,
-                imdbId: film.rating?.imdbId,
-                tmdbId: film.item.movie?.tmdbId ??
-                    film.item.tvShow?.tmdbId,
-                isTv: film.isTv,
-              );
-      // 抓不到就静默：底部弹提示条太吵，分数那块自己显示“—”。
-      if (!rating.isEmpty) {
-        await _notifier.saveRating(rating);
-      }
+      await _notifier.refreshRatings(film.itemId, force: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -276,7 +261,6 @@ class _DiaryDetailScreenState extends ConsumerState<DiaryDetailScreen> {
         ref.watch(itemViewingsProvider(widget.itemId));
     final List<WatchEntry> viewings =
         viewingsAsync.valueOrNull ?? const <WatchEntry>[];
-    final WatchEntry? latest = viewings.isEmpty ? null : viewings.first;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(14, 4, 14, 28),
@@ -372,16 +356,14 @@ class _DiaryDetailScreenState extends ConsumerState<DiaryDetailScreen> {
                     spacing: 6,
                     runSpacing: 6,
                     children: <Widget>[
-                      if (ref.watch(showDoubanScoresProvider))
-                        _InfoPill(
-                          text: '豆瓣 ${formatScore(film.doubanRating)}',
-                          color: _douban,
-                        ),
-                      if (ref.watch(showImdbScoresProvider))
-                        _InfoPill(
-                          text: 'IMDb ${formatScore(film.imdbRating)}',
-                          color: _imdb,
-                        ),
+                      _InfoPill(
+                        text: '豆瓣 ${formatScore(film.doubanRating)}',
+                        color: _douban,
+                      ),
+                      _InfoPill(
+                        text: 'IMDb ${formatScore(film.imdbRating)}',
+                        color: _imdb,
+                      ),
                       _InfoPill(
                         text: '看过 ${film.watchCount} 次',
                         color: AppColors.textSecondary,
@@ -393,41 +375,13 @@ class _DiaryDetailScreenState extends ConsumerState<DiaryDetailScreen> {
             ),
           ],
         ),
-        if (latest != null && latest.note != null && latest.note!.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 18),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  '我的短评（最近一次 · ${formatDiaryDate(latest.watchedOn)}）',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-                const SizedBox(height: 7),
-                Container(
-                  padding: const EdgeInsets.fromLTRB(11, 9, 11, 10),
-                  decoration: BoxDecoration(
-                    color: AppColors.surface,
-                    border: Border(
-                      left: BorderSide(color: AppColors.brand, width: 3),
-                    ),
-                  ),
-                  child: Text(
-                    latest.note!,
-                    style: TextStyle(
-                      fontSize: 13,
-                      height: 1.65,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+        const SizedBox(height: 14),
+        _FactsSection(
+          film: film,
+          credits: _credits(film),
+          busy: _busy,
+          onRefreshRatings: () => _refreshRatings(film),
+        ),
         Padding(
           padding: const EdgeInsets.only(top: 20, bottom: 8),
           child: Text(
@@ -455,13 +409,6 @@ class _DiaryDetailScreenState extends ConsumerState<DiaryDetailScreen> {
               onEdit: () => _editViewing(film, viewings[i]),
               onDelete: () => _deleteViewing(viewings[i]),
             ),
-        const SizedBox(height: 14),
-        _FactsSection(
-          film: film,
-          cast: _cast(film),
-          busy: _busy,
-          onRefreshRatings: () => _refreshRatings(film),
-        ),
         const SizedBox(height: 18),
         Row(
           children: <Widget>[
@@ -486,15 +433,14 @@ class _DiaryDetailScreenState extends ConsumerState<DiaryDetailScreen> {
     );
   }
 
-  /// TMDB cast for this title; empty for hand-made cards (no TMDB id).
-  List<String> _cast(DiaryFilm film) {
+  TmdbCredits _credits(DiaryFilm film) {
     final int? tmdbId =
         film.item.movie?.tmdbId ?? film.item.tvShow?.tmdbId;
-    if (tmdbId == null || tmdbId <= 0) return const <String>[];
+    if (tmdbId == null || tmdbId <= 0) return const TmdbCredits();
     return ref
-            .watch(diaryCastProvider((tmdbId: tmdbId, isTv: film.isTv)))
+            .watch(diaryCreditsProvider((tmdbId: tmdbId, isTv: film.isTv)))
             .valueOrNull ??
-        const <String>[];
+        const TmdbCredits();
   }
 
   String _metaLine(DiaryFilm film) {
@@ -668,13 +614,13 @@ class _HistoryRow extends StatelessWidget {
 class _FactsSection extends StatelessWidget {
   const _FactsSection({
     required this.film,
-    required this.cast,
+    required this.credits,
     required this.busy,
     required this.onRefreshRatings,
   });
 
   final DiaryFilm film;
-  final List<String> cast;
+  final TmdbCredits credits;
   final bool busy;
   final VoidCallback onRefreshRatings;
 
@@ -713,8 +659,11 @@ class _FactsSection extends StatelessWidget {
       ));
     }
 
-    add('导演', film.item.movie?.directors?.join(' / '));
-    add('主演', cast.isEmpty ? null : cast.join(' / '));
+    final List<String> directors = credits.directors.isEmpty
+        ? film.item.movie?.directors ?? const <String>[]
+        : credits.directors;
+    add('导演', directors.join(' / '));
+    add('主演', credits.cast.join(' / '));
     add('类型',
         film.item.movie?.genresString ?? film.item.tvShow?.genres?.join(' / '));
     final int? runtime = film.item.movie?.runtime;

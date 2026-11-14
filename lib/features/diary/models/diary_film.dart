@@ -23,6 +23,9 @@ class DiaryFilm {
 
   String get title => item.overrideName ?? item.itemName;
 
+  String get ratingSearchTitle =>
+      item.movie?.title ?? item.tvShow?.title ?? title;
+
   int? get year => item.movie?.releaseYear ?? item.tvShow?.firstAirYear;
 
   String? get posterUrl => item.coverUrl;
@@ -45,6 +48,6 @@ class DiaryFilm {
 
   DateTime? get lastWatchedOn => stats.lastWatchedOn;
 
-  bool get hasExternalRating =>
-      doubanRating != null || imdbRating != null;
+  bool get hasMissingExternalRating =>
+      doubanRating == null || imdbRating == null;
 }

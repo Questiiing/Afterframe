@@ -1,4 +1,6 @@
+import 'package:core/models/movie.dart';
 import 'package:core/models/title_rating.dart';
+import 'package:core/models/tv_show.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/ratings/external_rating_lookup.dart';
@@ -34,13 +36,9 @@ class DiaryRatingService {
     int? tmdbId,
     bool isTv = false,
   }) async {
-    // 豆瓣页里拿不到 IMDb 号，只能问 TMDB 的 external_ids。
-    String? resolvedImdbId = imdbId;
-    if ((resolvedImdbId == null || resolvedImdbId.isEmpty) &&
-        tmdbId != null &&
-        tmdbId > 0) {
-      resolvedImdbId = await _tmdb.getImdbId(tmdbId, isTv: isTv);
-    }
+    final String? resolvedImdbId = imdbId == null || imdbId.isEmpty
+        ? await _findImdbId(tmdbId, title, isTv: isTv)
+        : imdbId;
     final ExternalRatings result = await _lookup.fetch(
       title: title,
       year: year,
@@ -58,6 +56,33 @@ class DiaryRatingService {
       ),
       result.error,
     );
+  }
+
+  Future<String?> _findImdbId(int? tmdbId, String title, {required bool isTv}) async {
+    if (!_tmdb.hasApiKey) return null;
+    try {
+      int? id = tmdbId;
+      if (id == null || id <= 0) {
+        final String wanted = title.trim().toLowerCase();
+        bool matches(String name, String? originalName) =>
+            name.trim().toLowerCase() == wanted ||
+            originalName?.trim().toLowerCase() == wanted;
+        final Set<int> exactMatches = isTv
+            ? <int>{
+                for (final TvShow show in await _tmdb.searchTvShows(title))
+                  if (matches(show.title, show.originalTitle)) show.tmdbId,
+              }
+            : <int>{
+                for (final Movie movie in await _tmdb.searchMovies(title))
+                  if (matches(movie.title, movie.originalTitle)) movie.tmdbId,
+              };
+        if (exactMatches.length != 1) return null;
+        id = exactMatches.single;
+      }
+      return await _tmdb.getImdbId(id, isTv: isTv);
+    } on TmdbApiException {
+      return null;
+    }
   }
 
   Future<List<DoubanSuggestion>> searchDouban(

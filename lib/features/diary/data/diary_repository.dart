@@ -8,6 +8,7 @@ import 'package:core/models/watch_entry.dart';
 
 import '../../../core/database/database_service.dart';
 import '../models/diary_film.dart';
+import '../utils/diary_format.dart';
 
 /// Everything the diary screens read and write. Titles live in
 /// `collection_items` (reusing the existing cache tables for poster and
@@ -68,6 +69,7 @@ class DiaryRepository {
     double? rating,
     String? note,
   }) {
+    _validateViewingDate(watchedOn);
     final String? trimmed =
         (note == null || note.trim().isEmpty) ? null : note.trim();
     return _db.watchEntryDao.insert(
@@ -82,11 +84,12 @@ class DiaryRepository {
   }
 
   Future<void> updateViewing(WatchEntry entry) {
+    _validateViewingDate(entry.watchedOn);
     final String? trimmed = (entry.note == null || entry.note!.trim().isEmpty)
         ? null
         : entry.note!.trim();
     return _db.watchEntryDao.update(
-      entry.copyWith(note: trimmed),
+      entry.copyWith(note: trimmed, clearNote: trimmed == null),
     );
   }
 
@@ -100,6 +103,7 @@ class DiaryRepository {
     double? rating,
     String? note,
   }) async {
+    _validateViewingDate(watchedOn);
     await _db.movieDao.upsertMovie(movie);
     final int itemId = await _ensureItem(
       mediaType: MediaType.movie,
@@ -116,6 +120,7 @@ class DiaryRepository {
     double? rating,
     String? note,
   }) async {
+    _validateViewingDate(watchedOn);
     await _db.tvShowDao.upsertTvShow(show);
     final int itemId = await _ensureItem(
       mediaType: MediaType.tvShow,
@@ -135,6 +140,7 @@ class DiaryRepository {
     double? rating,
     String? note,
   }) async {
+    _validateViewingDate(watchedOn);
     final int externalId = -DateTime.now().millisecondsSinceEpoch;
     final int? itemId = await _db.addItemToCollection(
       collectionId: null,
@@ -197,30 +203,21 @@ class DiaryRepository {
 
   /// Removes the title and everything hanging off it.
   Future<void> deleteFilm(int itemId) async {
+    await _db.collectionDao.removeItemFromCollection(itemId);
     await _db.watchEntryDao.deleteForItem(itemId);
     await _db.titleRatingDao.deleteForItem(itemId);
-    await _db.collectionDao.removeItemFromCollection(itemId);
+  }
+
+  void _validateViewingDate(DateTime? date) {
+    if (date != null && isFutureDiaryDate(date)) {
+      throw ArgumentError.value(date, 'watchedOn', '观看日期不能晚于今天');
+    }
   }
 
   /// Merges instead of replacing: 豆瓣 和 IMDb 是两条独立的抓取链路，一边失败
   /// 不能把之前存下来的另一边分数一起抹掉。
-  Future<void> saveRating(TitleRating rating) async {
-    final TitleRating? existing = await _db.titleRatingDao.get(rating.itemId);
-    if (existing == null) {
-      await _db.titleRatingDao.upsert(rating);
-      return;
-    }
-    await _db.titleRatingDao.upsert(
-      TitleRating(
-        itemId: rating.itemId,
-        doubanId: rating.doubanId ?? existing.doubanId,
-        doubanRating: rating.doubanRating ?? existing.doubanRating,
-        imdbId: rating.imdbId ?? existing.imdbId,
-        imdbRating: rating.imdbRating ?? existing.imdbRating,
-        updatedAt: rating.updatedAt,
-      ),
-    );
-  }
+  Future<void> saveRating(TitleRating rating) =>
+      _db.titleRatingDao.upsert(rating);
 
   Future<TitleRating?> ratingFor(int itemId) => _db.titleRatingDao.get(itemId);
 }

@@ -1,6 +1,7 @@
 import 'package:sqflite_common/sqlite_api.dart';
 
 import '../../models/title_rating.dart';
+import '../sparse_upsert.dart';
 
 /// DAO for `title_ratings` — the 豆瓣 / IMDb cache behind the card badges.
 class TitleRatingDao {
@@ -34,11 +35,27 @@ class TitleRatingDao {
 
   Future<void> upsert(TitleRating rating) async {
     final Database db = await _getDatabase();
-    await db.insert(
-      _table,
-      rating.toDb(),
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await db.transaction((Transaction txn) async {
+      final List<Map<String, Object?>> items = await txn.query(
+        'collection_items',
+        columns: <String>['id'],
+        where: 'id = ?',
+        whereArgs: <Object?>[rating.itemId],
+      );
+      if (items.isEmpty) return;
+      final ({String sql, List<Object?> args}) upsert = buildPreservingUpsert(
+        table: _table,
+        row: rating.toDb(),
+        conflictKey: <String>['item_id'],
+        preserveWhenNull: <String>{
+          'douban_id',
+          'douban_rating',
+          'imdb_id',
+          'imdb_rating',
+        },
+      );
+      await txn.rawInsert(upsert.sql, upsert.args);
+    });
   }
 
   Future<void> deleteForItem(int itemId) async {

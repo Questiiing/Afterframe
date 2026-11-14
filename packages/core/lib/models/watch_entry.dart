@@ -59,6 +59,7 @@ class WatchEntry {
     double? rating,
     bool clearRating = false,
     String? note,
+    bool clearNote = false,
     DateTime? createdAt,
   }) =>
       WatchEntry(
@@ -66,7 +67,7 @@ class WatchEntry {
         itemId: itemId ?? this.itemId,
         watchedOn: watchedOn ?? this.watchedOn,
         rating: clearRating ? null : (rating ?? this.rating),
-        note: note ?? this.note,
+        note: clearNote ? null : (note ?? this.note),
         createdAt: createdAt ?? this.createdAt,
       );
 

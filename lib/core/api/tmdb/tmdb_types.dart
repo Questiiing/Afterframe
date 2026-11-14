@@ -1,6 +1,49 @@
 import 'package:core/models/movie.dart';
 import 'package:core/models/tv_show.dart';
 
+class TmdbCredits {
+  const TmdbCredits({
+    this.cast = const <String>[],
+    this.directors = const <String>[],
+  });
+
+  factory TmdbCredits.fromJson(
+    Map<String, dynamic> json, {
+    required int castLimit,
+  }) {
+    final Iterable<Map<String, dynamic>> cast =
+        (json['cast'] as List<dynamic>? ?? const <dynamic>[])
+            .whereType<Map<String, dynamic>>();
+    final Iterable<Map<String, dynamic>> crew =
+        (json['crew'] as List<dynamic>? ?? const <dynamic>[])
+            .whereType<Map<String, dynamic>>();
+
+    return TmdbCredits(
+      cast: _names(cast).take(castLimit).toList(),
+      directors: _names(crew.where(_isDirector)).toSet().toList(),
+    );
+  }
+
+  final List<String> cast;
+  final List<String> directors;
+
+  static Iterable<String> _names(Iterable<Map<String, dynamic>> people) =>
+      people
+          .map((Map<String, dynamic> person) => person['name'])
+          .whereType<String>()
+          .map((String name) => name.trim())
+          .where((String name) => name.isNotEmpty);
+
+  static bool _isDirector(Map<String, dynamic> person) {
+    final List<dynamic>? jobs = person['jobs'] as List<dynamic>?;
+    return person['job'] == 'Director' ||
+        (jobs?.whereType<Map<String, dynamic>>().any(
+              (Map<String, dynamic> job) => job['job'] == 'Director',
+            ) ??
+            false);
+  }
+}
+
 class TmdbPagedResult<T> {
   const TmdbPagedResult({
     required this.results,

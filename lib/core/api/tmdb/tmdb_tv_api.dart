@@ -149,6 +149,20 @@ class TmdbTvApi {
     }
   }
 
+  Future<TmdbCredits> getTvCredits(int tmdbId, {int castLimit = 8}) async {
+    _client.ensureApiKey();
+    try {
+      final Response<dynamic> response =
+          await _client.get('/tv/$tmdbId/aggregate_credits');
+      final Object? data = response.data;
+      return response.statusCode == 200 && data is Map<String, dynamic>
+          ? TmdbCredits.fromJson(data, castLimit: castLimit)
+          : const TmdbCredits();
+    } on DioException {
+      return const TmdbCredits();
+    }
+  }
+
   /// One /tv/{id} fetch parsed as both the show and its seasons — callers
   /// needing both must use this instead of hitting the endpoint twice.
   Future<(TvShow, List<TvSeason>)?> getTvShowWithSeasons(int tmdbId) async {

@@ -1,16 +1,14 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../shared/theme/app_colors.dart';
 import '../../../shared/theme/app_spacing.dart';
 import '../models/diary_film.dart';
-import '../providers/diary_settings.dart';
 import '../utils/diary_format.dart';
 import 'diary_poster.dart';
 
 /// One cell of the home grid: poster plus the six fields that fit in two
 /// columns — title+year, my score / 豆瓣 / IMDb, rewatch badge, last date.
-class DiaryCard extends ConsumerWidget {
+class DiaryCard extends StatelessWidget {
   const DiaryCard({
     required this.film,
     required this.onTap,
@@ -24,10 +22,8 @@ class DiaryCard extends ConsumerWidget {
   static const Color _imdb = Color(0xFFB08421);
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final DateTime? last = film.lastWatchedOn;
-    final bool showDouban = ref.watch(showDoubanScoresProvider);
-    final bool showImdb = ref.watch(showImdbScoresProvider);
     return Material(
       color: AppColors.surface,
       borderRadius: BorderRadius.circular(14),
@@ -101,31 +97,33 @@ class DiaryCard extends ConsumerWidget {
                       ),
                       const SizedBox(height: 6),
                       Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: <Widget>[
                           _scorePill(film.myRating),
-                          if (showDouban) ...<Widget>[
-                            const SizedBox(width: 7),
-                            Text(
+                          const SizedBox(width: 7),
+                          Flexible(
+                            child: Text(
                               '豆瓣 ${formatScore(film.doubanRating)}',
+                              overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.w700,
                                 color: _douban,
                               ),
                             ),
-                          ],
-                          if (showImdb) ...<Widget>[
-                            const Spacer(),
-                            Text(
+                          ),
+                          const SizedBox(width: 5),
+                          Flexible(
+                            child: Text(
                               'IMDb ${formatScore(film.imdbRating)}',
+                              overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.w700,
                                 color: _imdb,
                               ),
                             ),
-                          ] else
-                            const Spacer(),
+                          ),
                         ],
                       ),
                       const SizedBox(height: 6),

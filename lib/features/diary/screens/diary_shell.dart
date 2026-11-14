@@ -27,9 +27,10 @@ class _DiaryShellState extends ConsumerState<DiaryShell> {
     super.initState();
     // 后台把旧记录里存下的俄语片名换成当前语言，界面照常先渲染。
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      unawaited(
-        ref.read(diaryFilmsProvider.notifier).refreshLocalizedTitles(),
-      );
+      if (!mounted) return;
+      final DiaryFilmsNotifier diary = ref.read(diaryFilmsProvider.notifier);
+      unawaited(diary.refreshLocalizedTitles());
+      unawaited(diary.fillMissingRatings());
     });
   }
 

@@ -1,6 +1,11 @@
 /// Date strings the diary shows. Hand-rolled so no locale data is needed.
 library;
 
+import 'package:core/models/watch_entry.dart';
+
+bool isFutureDiaryDate(DateTime day) =>
+    WatchEntry.dayOnly(day).isAfter(WatchEntry.dayOnly(DateTime.now()));
+
 String _two(int value) => value < 10 ? '0$value' : '$value';
 
 /// `2026-11-14`.

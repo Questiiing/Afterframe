@@ -6,9 +6,7 @@ import '../data/diary_backup_service.dart';
 import '../../../features/settings/providers/settings_provider.dart';
 import '../../../shared/theme/app_colors.dart';
 import '../../../shared/theme/app_theme_id.dart';
-import '../providers/diary_settings.dart';
 
-/// Four rows, no more: 豆瓣 / IMDb / 外观 / 备份.
 class DiarySettingsScreen extends ConsumerWidget {
   const DiarySettingsScreen({super.key});
 
@@ -16,8 +14,6 @@ class DiarySettingsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final bool douban = ref.watch(showDoubanScoresProvider);
-    final bool imdb = ref.watch(showImdbScoresProvider);
     final AppThemeId theme = ref.watch(
       settingsNotifierProvider.select((SettingsState s) => s.appTheme),
     );
@@ -52,20 +48,6 @@ class DiarySettingsScreen extends ConsumerWidget {
             ),
             child: Column(
               children: <Widget>[
-                _SwitchRow(
-                  label: '豆瓣评分',
-                  value: douban,
-                  onChanged: (bool v) =>
-                      ref.read(showDoubanScoresProvider.notifier).set(v),
-                ),
-                _divider(),
-                _SwitchRow(
-                  label: 'IMDb 评分',
-                  value: imdb,
-                  onChanged: (bool v) =>
-                      ref.read(showImdbScoresProvider.notifier).set(v),
-                ),
-                _divider(),
                 _ValueRow(
                   label: '外观',
                   value: theme == AppThemeId.light ? '浅色' : '深色',
@@ -314,40 +296,6 @@ class DiarySettingsScreen extends ConsumerWidget {
     } catch (error) {
       messenger.showSnackBar(SnackBar(content: Text('备份失败：$error')));
     }
-  }
-}
-
-class _SwitchRow extends StatelessWidget {
-  const _SwitchRow({
-    required this.label,
-    required this.value,
-    required this.onChanged,
-  });
-
-  final String label;
-  final bool value;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 4, 8, 4),
-      child: Row(
-        children: <Widget>[
-          Expanded(
-            child: Text(
-              label,
-              style: TextStyle(fontSize: 13, color: AppColors.textPrimary),
-            ),
-          ),
-          Switch.adaptive(
-            value: value,
-            onChanged: onChanged,
-            activeTrackColor: AppColors.brand,
-          ),
-        ],
-      ),
-    );
   }
 }
 

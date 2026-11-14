@@ -53,7 +53,7 @@ class DiaryCalendarScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 3),
           Text(
-            '点一天看当天片单，长按可补录',
+            '点一天看当天片单，长按今天或过去的日期可补录',
             style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
           ),
           const SizedBox(height: 14),
@@ -135,10 +135,13 @@ class DiaryCalendarScreen extends ConsumerWidget {
                           ref,
                           DateTime(month.year, month.month, day),
                         ),
-                        onLongPress: () => _backfill(
-                          context,
-                          DateTime(month.year, month.month, day),
-                        ),
+                        onLongPress: DateTime(month.year, month.month, day)
+                                .isAfter(today)
+                            ? null
+                            : () => _backfill(
+                                  context,
+                                  DateTime(month.year, month.month, day),
+                                ),
                       ),
                     ),
                 ],
@@ -186,6 +189,7 @@ class DiaryCalendarScreen extends ConsumerWidget {
   }
 
   Future<void> _backfill(BuildContext context, DateTime day) async {
+    if (isFutureDiaryDate(day)) return;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (BuildContext ctx) => DiarySearchScreen(initialDate: day),
@@ -220,13 +224,14 @@ class DiaryCalendarScreen extends ConsumerWidget {
         day: day,
         entries: entries,
         byItem: byItem,
-        onBackfill: () {
-          Navigator.of(ctx).pop();
-          _backfill(context, day);
-        },
+        onBackfill: isFutureDiaryDate(day)
+            ? null
+            : () {
+                Navigator.of(ctx).pop();
+                _backfill(context, day);
+              },
       ),
     );
-    ref.invalidate(monthEntriesProvider(DateTime(day.year, day.month)));
   }
 }
 
@@ -245,7 +250,7 @@ class _DayCell extends StatelessWidget {
   final List<WatchEntry> entries;
   final Map<int, DiaryFilm> byItem;
   final VoidCallback onTap;
-  final VoidCallback onLongPress;
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -255,6 +260,7 @@ class _DayCell extends StatelessWidget {
     ];
 
     return GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onTap: onTap,
       onLongPress: onLongPress,
       child: Container(
@@ -380,13 +386,13 @@ class _DaySheet extends StatelessWidget {
   final DateTime day;
   final List<WatchEntry> entries;
   final Map<int, DiaryFilm> byItem;
-  final VoidCallback onBackfill;
+  final VoidCallback? onBackfill;
 
   @override
   Widget build(BuildContext context) {
     return SafeArea(
       top: false,
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -506,17 +512,19 @@ class _DaySheet extends StatelessWidget {
             const SizedBox(height: 4),
             Row(
               children: <Widget>[
-                OutlinedButton(
-                  onPressed: onBackfill,
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(0, 38),
-                    side: BorderSide(color: AppColors.surfaceBorder),
-                    foregroundColor: AppColors.textPrimary,
+                if (onBackfill != null) ...<Widget>[
+                  OutlinedButton(
+                    onPressed: onBackfill,
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 38),
+                      side: BorderSide(color: AppColors.surfaceBorder),
+                      foregroundColor: AppColors.textPrimary,
+                    ),
+                    child: const Text('补录这一天',
+                        style: TextStyle(fontSize: 12.5)),
                   ),
-                  child: const Text('补录这一天',
-                      style: TextStyle(fontSize: 12.5)),
-                ),
-                const SizedBox(width: 8),
+                  const SizedBox(width: 8),
+                ],
                 FilledButton(
                   onPressed: () => Navigator.of(context).pop(),
                   style: FilledButton.styleFrom(

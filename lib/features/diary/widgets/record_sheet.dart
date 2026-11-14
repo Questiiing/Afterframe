@@ -1,3 +1,4 @@
+import 'package:core/models/watch_entry.dart';
 import 'package:flutter/material.dart';
 
 import '../../../shared/theme/app_colors.dart';
@@ -83,8 +84,9 @@ class _RecordSheetState extends State<_RecordSheet> {
   @override
   void initState() {
     super.initState();
-    final DateTime now = DateTime.now();
-    _date = widget.initialDate ?? DateTime(now.year, now.month, now.day);
+    final DateTime today = WatchEntry.dayOnly(DateTime.now());
+    final DateTime initial = widget.initialDate ?? today;
+    _date = isFutureDiaryDate(initial) ? today : WatchEntry.dayOnly(initial);
     _score = widget.initialRating ?? 7.0;
     _unscored = widget.startedUnscored;
     _note = TextEditingController(text: widget.initialNote ?? '');
@@ -97,13 +99,14 @@ class _RecordSheetState extends State<_RecordSheet> {
   }
 
   Future<void> _pickDate() async {
+    final DateTime today = WatchEntry.dayOnly(DateTime.now());
     final DateTime? picked = await showDatePicker(
       context: context,
-      initialDate: _date,
+      initialDate: _date.isAfter(today) ? today : _date,
       firstDate: DateTime(1900),
-      lastDate: DateTime.now(),
+      lastDate: today,
     );
-    if (picked != null) setState(() => _date = picked);
+    if (mounted && picked != null) setState(() => _date = picked);
   }
 
   void _setRelative(int daysAgo) {
@@ -113,6 +116,12 @@ class _RecordSheetState extends State<_RecordSheet> {
   }
 
   void _submit() {
+    if (isFutureDiaryDate(_date)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('观看日期不能晚于今天')),
+      );
+      return;
+    }
     Navigator.of(context).pop<WatchRecord>(
       WatchRecord(
         date: _date,

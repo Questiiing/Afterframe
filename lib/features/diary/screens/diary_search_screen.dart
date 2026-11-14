@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:core/models/image_type.dart';
 import 'package:core/models/media_type.dart';
 import 'package:core/models/movie.dart';
-import 'package:core/models/title_rating.dart';
 import 'package:core/models/tv_show.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -12,10 +11,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/api/tmdb_api.dart';
 import '../../../core/services/api_key_initializer.dart';
 import '../../../shared/theme/app_colors.dart';
-import '../../../shared/widgets/cached_image.dart';
-import '../data/diary_rating_service.dart';
 import '../models/diary_film.dart';
 import '../providers/diary_providers.dart';
+import '../widgets/diary_poster.dart';
 import '../widgets/record_sheet.dart';
 
 /// One row of the result list — a movie or a show, flattened.
@@ -37,8 +35,6 @@ class _SearchHit {
   final Movie? movie;
   final TvShow? tvShow;
   final int watchCount;
-
-  int? get tmdbId => movie?.tmdbId ?? tvShow?.tmdbId;
 }
 
 /// 添加一部看过的 — TMDB search first, manual card when nothing matches.
@@ -71,26 +67,22 @@ class _DiarySearchScreenState extends ConsumerState<DiarySearchScreen> {
 
   void _onChanged(String value) {
     _debounce?.cancel();
-    final String query = value.trim();
-    if (query.isEmpty) {
-      setState(() {
-        _hits = const <_SearchHit>[];
-        _query = '';
-        _error = null;
-      });
-      return;
-    }
-    _debounce = Timer(const Duration(milliseconds: 420), () => _search(query));
-  }
-
-  Future<void> _search(String query) async {
     final int id = ++_requestId;
+    final String query = value.trim();
     setState(() {
-      _loading = true;
+      _hits = const <_SearchHit>[];
       _query = query;
       _error = null;
+      _loading = query.isNotEmpty;
     });
+    if (query.isEmpty) return;
+    _debounce = Timer(
+      const Duration(milliseconds: 420),
+      () => _search(query, id),
+    );
+  }
 
+  Future<void> _search(String query, int id) async {
     try {
       final TmdbApi api = ref.read(tmdbApiProvider);
       final List<Movie> movies = await api.searchMovies(query);
@@ -173,16 +165,15 @@ class _DiarySearchScreenState extends ConsumerState<DiarySearchScreen> {
     if (record == null || !mounted) return;
 
     final DiaryFilmsNotifier notifier = ref.read(diaryFilmsProvider.notifier);
-    int itemId;
     if (hit.isTv) {
-      itemId = await notifier.addTvShow(
+      await notifier.addTvShow(
         hit.tvShow!,
         watchedOn: record.date,
         rating: record.rating,
         note: record.note,
       );
     } else {
-      itemId = await notifier.addMovie(
+      await notifier.addMovie(
         hit.movie!,
         watchedOn: record.date,
         rating: record.rating,
@@ -190,51 +181,33 @@ class _DiarySearchScreenState extends ConsumerState<DiarySearchScreen> {
       );
     }
 
-    unawaited(_fetchRatings(itemId, hit));
     if (mounted) Navigator.of(context).pop();
   }
 
   /// 加入想看：建卡但不写观看记录，所以不进日历、不进统计。
   Future<void> _addToWishlist(_SearchHit hit) async {
     final DiaryFilmsNotifier notifier = ref.read(diaryFilmsProvider.notifier);
-    final int itemId = hit.isTv
-        ? await notifier.addTvShow(hit.tvShow!)
-        : await notifier.addMovie(hit.movie!);
-    unawaited(_fetchRatings(itemId, hit));
+    if (hit.isTv) {
+      await notifier.addTvShow(hit.tvShow!);
+    } else {
+      await notifier.addMovie(hit.movie!);
+    }
     if (mounted) Navigator.of(context).pop();
   }
 
-  /// 豆瓣 / IMDb in the background — the card fills in when it lands.
-  Future<void> _fetchRatings(int itemId, _SearchHit hit) async {
-    try {
-      final (TitleRating rating, String? _) =
-          await ref.read(diaryRatingServiceProvider).fetch(
-                itemId: itemId,
-                title: hit.title,
-                year: hit.year,
-                tmdbId: hit.tmdbId,
-                isTv: hit.isTv,
-              );
-      if (!rating.isEmpty) {
-        await ref.read(diaryFilmsProvider.notifier).saveRating(rating);
-      }
-    } catch (_) {
-      // Offline or upstream down — the title is already saved.
-    }
-  }
-
   Future<void> _manual() async {
-    final TextEditingController titleController = TextEditingController();
+    String title = '';
     final bool? isTv = await showDialog<bool>(
       context: context,
       builder: (BuildContext ctx) => AlertDialog(
         title: const Text('手动创建卡片'),
+        actionsOverflowButtonSpacing: 8,
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             TextField(
-              controller: titleController,
+              onChanged: (String value) => title = value.trim(),
               autofocus: true,
               decoration: const InputDecoration(hintText: '片名'),
             ),
@@ -261,11 +234,7 @@ class _DiarySearchScreenState extends ConsumerState<DiarySearchScreen> {
         ],
       ),
     );
-    if (isTv == null || !mounted) return;
-
-    final String title = titleController.text.trim();
-    titleController.dispose();
-    if (title.isEmpty) return;
+    if (isTv == null || title.isEmpty || !mounted) return;
 
     final WatchRecord? record = await showRecordSheet(
       context,
@@ -341,16 +310,15 @@ class _DiarySearchScreenState extends ConsumerState<DiarySearchScreen> {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 8, 14, 6),
-            child: Row(
-              children: <Widget>[
-                Text(
-                  '数据源：TMDB（中文）· 评分：豆瓣 + IMDb 自动补全',
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    color: AppColors.textTertiary,
-                  ),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                '数据源：TMDB（中文）· 评分：豆瓣 + IMDb 自动补全',
+                style: TextStyle(
+                  fontSize: 10.5,
+                  color: AppColors.textTertiary,
                 ),
-              ],
+              ),
             ),
           ),
           if (_loading) const LinearProgressIndicator(minHeight: 2),
@@ -361,6 +329,7 @@ class _DiarySearchScreenState extends ConsumerState<DiarySearchScreen> {
   }
 
   Widget _buildResults() {
+    if (_loading) return const SizedBox.shrink();
     if (_error != null) {
       return Center(
         child: Text(
@@ -397,14 +366,13 @@ class _DiarySearchScreenState extends ConsumerState<DiarySearchScreen> {
                   height: 64,
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(7),
-                    child: CachedImage(
+                    child: DiaryPoster(
+                      title: hit.title,
                       imageType: hit.isTv
                           ? ImageType.tvShowPoster
                           : ImageType.moviePoster,
-                      imageId: hit.posterUrl ?? hit.title,
-                      remoteUrl: hit.posterUrl ?? '',
-                      fit: BoxFit.cover,
-                      memCacheWidth: 120,
+                      url: hit.posterUrl,
+                      initialSize: 16,
                     ),
                   ),
                 ),
