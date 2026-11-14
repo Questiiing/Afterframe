@@ -103,6 +103,37 @@ class DiaryFilmsNotifier extends AsyncNotifier<List<DiaryFilm>> {
     state = await AsyncValue.guard<List<DiaryFilm>>(() => _repo.loadFilms());
   }
 
+  bool _titlesRefreshed = false;
+
+  /// 早先的记录是按俄语片名缓存的，每次启动重取一遍元数据。
+  Future<void> refreshLocalizedTitles() async {
+    if (_titlesRefreshed) return;
+    _titlesRefreshed = true;
+    final List<DiaryFilm> films = await future;
+    if (films.isEmpty) return;
+    final TmdbApi api = ref.read(tmdbApiProvider);
+    bool changed = false;
+    for (final DiaryFilm film in films) {
+      final int? tmdbId = film.item.movie?.tmdbId ?? film.item.tvShow?.tmdbId;
+      if (tmdbId == null || tmdbId <= 0) continue;
+      try {
+        if (film.isTv) {
+          final TvShow? fresh = await api.getTvShow(tmdbId);
+          if (fresh == null) continue;
+          await _repo.saveTvShow(fresh);
+        } else {
+          final Movie? fresh = await api.getMovie(tmdbId);
+          if (fresh == null) continue;
+          await _repo.saveMovie(fresh);
+        }
+        changed = true;
+      } catch (_) {
+        // 离线就保持原样，下次启动再试。
+      }
+    }
+    if (changed) await reload();
+  }
+
   Future<int> logViewing({
     required int itemId,
     required DateTime watchedOn,

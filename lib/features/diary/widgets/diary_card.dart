@@ -66,7 +66,7 @@ class DiaryCard extends ConsumerWidget {
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(9, 8, 9, 9),
+                  padding: const EdgeInsets.fromLTRB(10, 9, 10, 10),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
@@ -99,7 +99,7 @@ class DiaryCard extends ConsumerWidget {
                           ],
                         ],
                       ),
-                      const SizedBox(height: 5),
+                      const SizedBox(height: 6),
                       Row(
                         children: <Widget>[
                           _scorePill(film.myRating),
@@ -128,7 +128,7 @@ class DiaryCard extends ConsumerWidget {
                             const Spacer(),
                         ],
                       ),
-                      const SizedBox(height: 5),
+                      const SizedBox(height: 6),
                       Row(
                         children: <Widget>[
                           if (last != null)

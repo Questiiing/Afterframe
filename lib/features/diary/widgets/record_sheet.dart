@@ -27,6 +27,7 @@ Future<WatchRecord?> showRecordSheet(
   double? initialRating,
   String? initialNote,
   String confirmLabel = '保存这次观看',
+  bool startedUnscored = false,
 }) {
   return showModalBottomSheet<WatchRecord>(
     context: context,
@@ -43,6 +44,7 @@ Future<WatchRecord?> showRecordSheet(
       initialRating: initialRating,
       initialNote: initialNote,
       confirmLabel: confirmLabel,
+      startedUnscored: startedUnscored,
     ),
   );
 }
@@ -55,6 +57,7 @@ class _RecordSheet extends StatefulWidget {
     required this.initialRating,
     required this.initialNote,
     required this.confirmLabel,
+    required this.startedUnscored,
   });
 
   final String title;
@@ -63,6 +66,9 @@ class _RecordSheet extends StatefulWidget {
   final double? initialRating;
   final String? initialNote;
   final String confirmLabel;
+
+  /// 修改一条本来就是空分的记录时为 true；新记录一律带默认 7 分。
+  final bool startedUnscored;
 
   @override
   State<_RecordSheet> createState() => _RecordSheetState();
@@ -79,8 +85,8 @@ class _RecordSheetState extends State<_RecordSheet> {
     super.initState();
     final DateTime now = DateTime.now();
     _date = widget.initialDate ?? DateTime(now.year, now.month, now.day);
-    _score = widget.initialRating ?? 8.0;
-    _unscored = widget.initialRating == null;
+    _score = widget.initialRating ?? 7.0;
+    _unscored = widget.startedUnscored;
     _note = TextEditingController(text: widget.initialNote ?? '');
   }
 

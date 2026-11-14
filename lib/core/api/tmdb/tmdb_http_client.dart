@@ -8,7 +8,7 @@ import 'tmdb_types.dart';
 // TMDB v3 transport; injects the API key and language into every request.
 // Docs: https://developer.themoviedb.org/reference
 class TmdbHttpClient {
-  TmdbHttpClient({Dio? dio, String language = 'ru-RU'})
+  TmdbHttpClient({Dio? dio, String language = 'zh-CN'})
       : _dio = dio ??
             createApiDio(
               connectTimeout: _timeout,

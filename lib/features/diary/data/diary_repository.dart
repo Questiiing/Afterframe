@@ -148,6 +148,11 @@ class DiaryRepository {
     return resolvedId;
   }
 
+  /// 旧版本按 ru-RU 抓过片名；重取后写回缓存，卡片才会变中文。
+  Future<void> saveMovie(Movie movie) => _db.movieDao.upsertMovie(movie);
+
+  Future<void> saveTvShow(TvShow show) => _db.tvShowDao.upsertTvShow(show);
+
   Future<void> _logIfDated(
     int itemId,
     DateTime? watchedOn,

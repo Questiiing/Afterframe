@@ -23,6 +23,11 @@ class DiarySettingsScreen extends ConsumerWidget {
     );
     final SharedPreferences prefs = ref.watch(sharedPreferencesProvider);
     final int? lastBackupMs = prefs.getInt(lastBackupKey);
+    final SettingsState settings = ref.watch(settingsNotifierProvider);
+    final String? tmdbKey = settings.tmdbApiKey;
+    final String tmdbLabel = tmdbKey == null || tmdbKey.isEmpty
+        ? '未配置'
+        : (settings.isTmdbKeyBuiltIn ? '内置' : '已填写');
 
     return SafeArea(
       bottom: false,
@@ -74,6 +79,12 @@ class DiarySettingsScreen extends ConsumerWidget {
                       : '每周自动 · 上次 ${_formatStamp(lastBackupMs)}',
                   onTap: () => _backup(context, ref),
                 ),
+                _divider(),
+                _ValueRow(
+                  label: 'TMDB Key',
+                  value: tmdbLabel,
+                  onTap: () => _editKey(context, ref, tmdbKey),
+                ),
               ],
             ),
           ),
@@ -112,6 +123,74 @@ class DiarySettingsScreen extends ConsumerWidget {
         DateTime.fromMillisecondsSinceEpoch(millis).toLocal();
     String two(int v) => v < 10 ? '0$v' : '$v';
     return '${two(date.month)}-${two(date.day)}';
+  }
+
+  /// TMDB v3 key：留空就用内置的，填了就覆盖。改完不用重启，搜索立刻生效。
+  Future<void> _editKey(
+    BuildContext context,
+    WidgetRef ref,
+    String? current,
+  ) async {
+    final TextEditingController controller = TextEditingController();
+    final String? typed = await showDialog<String>(
+      context: context,
+      builder: (BuildContext ctx) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: const Text(
+          'TMDB Key',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            TextField(
+              controller: controller,
+              autofocus: true,
+              style: const TextStyle(fontSize: 13.5),
+              decoration: const InputDecoration(
+                hintText: '32 位十六进制串',
+                border: OutlineInputBorder(),
+                isDense: true,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              current == null || current.isEmpty
+                  ? '当前没有 Key，搜索会失败。'
+                  : '当前已配置；清空并保存即回到内置 Key。',
+              style: TextStyle(fontSize: 11, color: AppColors.textTertiary),
+            ),
+          ],
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('取消'),
+          ),
+          if (current != null && current.isNotEmpty)
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(''),
+              child: const Text('清除'),
+            ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
+            child: const Text('保存'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (typed == null) return;
+    await ref
+        .read(settingsNotifierProvider.notifier)
+        .setTmdbApiKey(typed.isEmpty ? null : typed);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(typed.isEmpty ? '已清除，改回内置 Key' : '已保存，搜索立刻生效'),
+      ),
+    );
   }
 
   Future<void> _pickTheme(

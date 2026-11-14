@@ -13,6 +13,23 @@ class TmdbTvApi {
   final TmdbHttpClient _client;
   final TmdbGenresApi _genres;
 
+  /// IMDb id（tt 开头）；TMDB 没收录这条时返回 null。
+  Future<String?> getImdbId(int tmdbId) async {
+    _client.ensureApiKey();
+    try {
+      final Response<dynamic> response =
+          await _client.get('/tv/$tmdbId/external_ids');
+      final Object? data = response.data;
+      if (response.statusCode != 200 || data is! Map<String, dynamic>) {
+        return null;
+      }
+      final Object? raw = data['imdb_id'];
+      return raw is String && raw.trim().isNotEmpty ? raw.trim() : null;
+    } on DioException {
+      return null;
+    }
+  }
+
   Future<List<TvShow>> searchTvShows(
     String query, {
     int page = 1,

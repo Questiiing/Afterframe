@@ -12,14 +12,16 @@ const String _kDoubanUserAgent =
     '(KHTML, like Gecko) Chrome/120.0 Safari/537.36';
 
 const String _kDoubanBase = 'https://movie.douban.com';
-const String _kImdbBase = 'https://www.imdb.com';
+/// IMDb 网页对脚本请求回 202 + 空包，只有这个 GraphQL 端点还能问出分来。
+const String _kImdbGraphql = 'https://api.graphql.imdb.com/';
+/// 不带这个头，GraphQL 端点回 403。
+const String _kImdbClientName = 'imdb-web-next-localized';
 
 /// 豆瓣详情页一次抓取的产物。
 class _DoubanPage {
-  const _DoubanPage({this.rating, this.imdbId, this.error});
+  const _DoubanPage({this.rating, this.error});
 
   final double? rating;
-  final String? imdbId;
   final String? error;
 }
 
@@ -109,8 +111,7 @@ class ExternalRatingLookup {
     if (pageError != null) {
       errors.add(pageError);
     }
-    final String? imdbId =
-        _normalizeImdbId(knownImdbId) ?? _normalizeImdbId(page.imdbId);
+    final String? imdbId = _normalizeImdbId(knownImdbId);
     final _ImdbPage imdb = imdbId == null
         ? const _ImdbPage()
         : await _fetchImdbPage(imdbId);
@@ -155,8 +156,10 @@ class ExternalRatingLookup {
     return _pickBest(found, title, year).id;
   }
 
+  /// 豆瓣详情页对没有 cookie 的请求一律 302 到反爬页，评分改走
+  /// subject_abstract 这个 JSON 接口（{"subject":{"rate":"8.8"}}）。
   Future<_DoubanPage> _fetchDoubanPage(String id) async {
-    final String url = '$_kDoubanBase/subject/$id/';
+    final String url = '$_kDoubanBase/j/subject_abstract?subject_id=$id';
     try {
       final Response<String> res = await _dio.get<String>(url);
       final int? status = res.statusCode;
@@ -167,79 +170,98 @@ class ExternalRatingLookup {
         return const _DoubanPage(error: '豆瓣无条目');
       }
       if (status != 200) {
-        return const _DoubanPage(error: '豆瓣详情页异常');
+        return const _DoubanPage(error: '豆瓣接口异常');
       }
-      final String body = res.data ?? '';
-      if (body.trim().isEmpty) {
-        return const _DoubanPage(error: '豆瓣详情页为空');
+      final Object? decoded = jsonDecode(res.data ?? '');
+      if (decoded is! Map<String, dynamic>) {
+        return const _DoubanPage(error: '豆瓣接口异常');
       }
-      return _DoubanPage(
-        rating: _matchDoubanRating(body),
-        imdbId: _matchImdbId(body),
-      );
+      final Object? subject = decoded['subject'];
+      if (subject is! Map<String, dynamic>) {
+        return const _DoubanPage(error: '豆瓣无条目');
+      }
+      return _DoubanPage(rating: _doubanRate(subject));
     } catch (_) {
       return const _DoubanPage(error: '豆瓣请求失败');
     }
   }
 
+  /// subject_abstract 把分数放在 subject.rate；旧接口偶尔给 subject.rating.value。
+  static double? _doubanRate(Map<String, dynamic> subject) {
+    final double? fromRate = _score(_text(subject['rate']));
+    if (fromRate != null) {
+      return fromRate;
+    }
+    final Object? rating = subject['rating'];
+    if (rating is Map<String, dynamic>) {
+      return _score(_text(rating['value']));
+    }
+    return null;
+  }
+
+  /// IMDb 详情页对脚本请求回 202 + 空包，改走它自己的 GraphQL：
+  /// 必须带 x-imdb-client-name，否则 403。
   Future<_ImdbPage> _fetchImdbPage(String imdbId) async {
-    final String url = '$_kImdbBase/title/$imdbId/';
+    const String template = 'query{title(id:"IMDB_ID")'
+        '{ratingsSummary{aggregateRating}}}';
     try {
-      final Response<String> res = await _dio.get<String>(
-        url,
+      final Response<String> res = await _dio.post<String>(
+        _kImdbGraphql,
+        data: jsonEncode(<String, String>{
+          'query': template.replaceFirst('IMDB_ID', imdbId),
+        }),
         options: Options(
-          headers: <String, String>{'Accept-Language': 'en-US,en;q=0.9'},
+          headers: <String, String>{
+            'content-type': 'application/json',
+            'x-imdb-client-name': _kImdbClientName,
+            'Accept-Language': 'en-US,en;q=0.9',
+          },
         ),
       );
       final int? status = res.statusCode;
       if (status == 403 || status == 429) {
         return const _ImdbPage(error: 'IMDb 拒绝访问');
       }
-      if (status == 404) {
+      if (status != 200) {
+        return const _ImdbPage(error: 'IMDb 接口异常');
+      }
+      final Object? decoded = jsonDecode(res.data ?? '');
+      if (decoded is! Map<String, dynamic>) {
+        return const _ImdbPage(error: 'IMDb 接口异常');
+      }
+      final Object? data = decoded['data'];
+      if (data is! Map<String, dynamic>) {
         return const _ImdbPage(error: 'IMDb 无条目');
       }
-      if (status != 200) {
-        return const _ImdbPage(error: 'IMDb 详情页异常');
+      final Object? title = data['title'];
+      if (title is! Map<String, dynamic>) {
+        return const _ImdbPage(error: 'IMDb 无条目');
       }
-      final String body = res.data ?? '';
-      if (body.trim().isEmpty) {
-        return const _ImdbPage(error: 'IMDb 详情页为空');
+      final Object? summary = title['ratingsSummary'];
+      if (summary is! Map<String, dynamic>) {
+        return const _ImdbPage(error: 'IMDb 无评分');
       }
-      return _ImdbPage(rating: _matchImdbRating(body));
+      return _ImdbPage(rating: _score(_text(summary['aggregateRating'])));
     } catch (_) {
       return const _ImdbPage(error: 'IMDb 请求失败');
     }
   }
 
-  /// 形如 property="v:average">9.7< 的评分条；未评分时是 0。
-  static double? _matchDoubanRating(String body) {
-    const String pattern = r'property="v:average">\s*([\d.]+)\s*<';
-    final RegExpMatch? m = RegExp(pattern).firstMatch(body);
-    return _score(m?.group(1));
+  /// JSON 里的 num 和 String 都交给 [_score] 解析。
+  static String? _text(Object? raw) {
+    if (raw is num) {
+      return '$raw';
+    }
+    if (raw is String) {
+      return raw;
+    }
+    return null;
   }
 
-  /// 豆瓣页上的 IMDb 链接文字是 tt 号；老页面直接是裸 tt 号。
-  static String? _matchImdbId(String body) {
-    const String anchored = r'IMDb:\s*<[^>]*>\s*(tt\d+)';
-    final String? direct = RegExp(anchored).firstMatch(body)?.group(1);
-    if (direct != null) {
-      return direct;
-    }
-    const String loose = r'(tt\d{7,8})';
-    return RegExp(loose).firstMatch(body)?.group(1);
-  }
 
-  /// 优先 JSON-LD 的 ratingValue，兜底旧版 ratingValue span。
-  static double? _matchImdbRating(String body) {
-    const String jsonLd = r'"ratingValue"\s*:\s*([\d.]+)';
-    final String? text = RegExp(jsonLd).firstMatch(body)?.group(1);
-    if (text != null) {
-      return _score(text);
-    }
-    const String legacy = '<span[^>]*class="[^"]*ratingValue[^"]*"'
-        r'[^>]*>\s*<?[^>]*>?\s*([\d.]+)';
-    return _score(RegExp(legacy).firstMatch(body)?.group(1));
-  }
+
+
+
 
   /// 十分制；0 视为“未评分”，越界值丢弃。
   static double? _score(String? text) {

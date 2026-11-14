@@ -21,7 +21,9 @@ class ApiKeys {
   final String? tmdbApiKey;
 }
 
-/// Overridden in main() via `apiKeysProvider.overrideWithValue(...)`.
+/// Derived from [settingsNotifierProvider] rather than overridden in main(),
+/// so a key pasted under Settings → TMDB Key takes effect without a restart.
 final Provider<ApiKeys> apiKeysProvider = Provider<ApiKeys>((Ref ref) {
-  return const ApiKeys();
+  final String? key = ref.watch(settingsNotifierProvider).tmdbApiKey;
+  return ApiKeys(tmdbApiKey: key);
 });

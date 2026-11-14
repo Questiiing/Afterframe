@@ -11,7 +11,6 @@ import 'app.dart';
 import 'core/app_binding.dart';
 import 'core/logging/app_logger.dart';
 import 'core/logging/startup_error.dart';
-import 'core/services/api_key_initializer.dart';
 import 'core/services/platform_init_io.dart'
     if (dart.library.js_interop) 'core/services/platform_init_web.dart';
 import 'core/selfhost/server_auth_token.dart';
@@ -22,7 +21,6 @@ import 'features/settings/providers/settings_provider.dart';
 import 'shared/constants/platform_features.dart';
 
 late SharedPreferences _prefs;
-late ApiKeys _apiKeys;
 late ProfilesData _profilesData;
 
 Future<void> main() async {
@@ -75,8 +73,6 @@ Future<void> _loadAppState() async {
       if (prefKey != null) await _prefs.setString(prefKey, e.value);
     }
   }
-  _apiKeys = ApiKeys.fromPrefs(_prefs);
-
   final ProfileService profileService = ProfileService();
   await profileService.migrateIfNeeded();
   _profilesData = await profileService.loadProfiles();
@@ -117,7 +113,6 @@ class _AppRestartScopeState extends State<AppRestartScope> {
       key: _key,
       overrides: <Override>[
         sharedPreferencesProvider.overrideWithValue(_prefs),
-        apiKeysProvider.overrideWithValue(_apiKeys),
         profilesDataProvider.overrideWith(
           (Ref ref) => _profilesData,
         ),

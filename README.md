@@ -37,9 +37,14 @@
 ```bash
 flutter pub get
 flutter run -d windows            # 桌面调试
-flutter build apk --release --target-platform android-arm64
+
+# 搜索走 TMDB，必须把 key 编进去，否则搜什么都是「还没配置 TMDB Key」
+flutter build apk --release --target-platform android-arm64 \
+  --dart-define=TMDB_API_KEY=<你的 TMDB v3 key>
 # 产物 build/app/outputs/flutter-apk/app-release.apk
 ```
+
+**TMDB key 从哪来**：在 <https://www.themoviedb.org/settings/api> 免费申请一个（注册账号 → 设置 → API → 申请开发者 key，填个人用途即可立刻拿到 32 位十六进制串）。也可以装好之后在 App 里「设置 → TMDB Key」直接粘贴，不用重新打包 —— 用户填的 key 优先于编译进去的内置 key。
 
 打包 Android 时有四个坑，都已在本仓库里处理或需要你本机配合：
 

@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../shared/theme/app_colors.dart';
+import '../providers/diary_providers.dart';
 import 'diary_calendar_screen.dart';
 import 'diary_home_screen.dart';
 import 'diary_settings_screen.dart';
@@ -18,6 +21,17 @@ class DiaryShell extends ConsumerStatefulWidget {
 
 class _DiaryShellState extends ConsumerState<DiaryShell> {
   late int _index = widget.initialTab;
+
+  @override
+  void initState() {
+    super.initState();
+    // 后台把旧记录里存下的俄语片名换成当前语言，界面照常先渲染。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(
+        ref.read(diaryFilmsProvider.notifier).refreshLocalizedTitles(),
+      );
+    });
+  }
 
   @override
   Widget build(BuildContext context) {

@@ -7,7 +7,58 @@ Entries follow the [GNU Change Log style](https://www.gnu.org/prep/standards/htm
 
 ## [Unreleased]
 
+### Added
+
+- **Manual card entry moved to the AppBar**
+
+  - **The search screen footer panel became a `+`**
+    The 「搜不到？手动创建卡片」 panel is gone; an `IconButton` in `AppBar.actions` calls `_manual`, so an empty result list still has a way in (lib/features/diary/screens/diary_search_screen.dart).
+
+### Changed
+
+- **Titles come back in Chinese**
+
+  - **TMDB language follows settings**
+    `TmdbApi` and `TmdbHttpClient` default to `zh-CN`, and `tmdbApiProvider` watches `SettingsState.tmdbLanguage` instead of building a `ru-RU` client (lib/core/api/tmdb_api.dart, lib/core/api/tmdb/tmdb_http_client.dart).
+  - **Stored titles are rewritten once per launch**
+    `DiaryFilmsNotifier.refreshLocalizedTitles()` re-pulls `getMovie` / `getTvShow` for every saved item and upserts the cache, so cards stored under the old language turn Chinese without the user touching them (lib/features/diary/providers/diary_providers.dart, lib/features/diary/data/diary_repository.dart, lib/features/diary/screens/diary_shell.dart).
+
 ### Fixed
+
+- **豆瓣 and IMDb scores never arrived**
+
+  - **Both HTML pages block non-browser clients**
+    `movie.douban.com/subject/{id}/` answers 302 and `www.imdb.com/title/{id}/` answers 202 with an empty body. `ExternalRatingLookup` now reads `movie.douban.com/j/subject_abstract?subject_id=` (JSON, `subject.rate`) and POSTs to `api.graphql.imdb.com` with `x-imdb-client-name: imdb-web-next-localized` (lib/core/api/ratings/external_rating_lookup.dart).
+  - **The IMDb id comes from TMDB**
+    `TmdbMoviesApi.getImdbId` / `TmdbTvApi.getImdbId` read `/movie|tv/{id}/external_ids`, and `DiaryRatingService.fetch` gains `tmdbId` / `isTv` to fill the gap the 豆瓣 payload no longer carries (lib/core/api/tmdb/tmdb_movies_api.dart, lib/core/api/tmdb/tmdb_tv_api.dart, lib/features/diary/data/diary_rating_service.dart).
+- **A toast under every search**
+
+  - **Failures are silent now**
+    The bottom `SnackBar`s for 「已加入想看」 and for a failed scrape are removed; the score block just shows 「—」 (lib/features/diary/screens/diary_search_screen.dart, lib/features/diary/screens/diary_detail_screen.dart).
+
+
+### Added
+
+- **TMDB key row in settings**
+
+  - **Paste a key instead of rebuilding**
+    `SettingsScreen` gains a fifth row that writes through `SettingsNotifier.setTmdbApiKey`, and `apiKeysProvider` now derives from `settingsNotifierProvider`, so a pasted key takes effect without a restart (lib/features/diary/screens/diary_settings_screen.dart, lib/core/services/api_key_initializer.dart, lib/main.dart).
+
+### Changed
+
+- **A new entry starts at 7, not blank**
+
+  - **`showRecordSheet()` gains `startedUnscored`**
+    `_RecordSheet.initState` seeds `_score` with 7.0 and only marks a record unscored when the user flips the toggle; editing an entry that was already blank keeps it blank (lib/features/diary/widgets/record_sheet.dart, lib/features/diary/screens/diary_detail_screen.dart).
+  - **Card grid breathes**
+    Grid spacing 11 to 14 with `mainAxisExtent` padding bumped to +90, and card padding to `EdgeInsets.fromLTRB(10, 9, 10, 10)` (lib/features/diary/screens/diary_home_screen.dart, lib/features/diary/widgets/diary_card.dart).
+
+### Fixed
+
+- **"Check your network" on a working connection**
+
+  - **The build shipped without a TMDB key**
+    Every TMDB request returned 401 and fell into the generic catch. `_explain()` now separates a missing key, an invalid key, a rate limit and a transport failure, and points at the settings row (lib/features/diary/screens/diary_search_screen.dart).
 
 - **Android release build works again**
 
@@ -23,6 +74,8 @@ Entries follow the [GNU Change Log style](https://www.gnu.org/prep/standards/htm
     `ndkVersion` binding removed from android/app/build.gradle.kts; `flutter build apk` succeeds with the prebuilt jni artifacts.
 ### Removed
 
+- **Platform targets this product does not ship**
+  `linux/`, `macos/`, `web/`, `server/`, `docker/`, `fastlane/`, `docs/`, `tool/`, `.github/`, `.claude/`, the docker-compose/Caddy/Dockerfile set and `.env.example` are gone; `windows/` stays because it is the only desktop target that runs here.
 - **Everything that is not the diary: 788 → 74 Dart files**
 
   Reachability pruning from `lib/main.dart` (scripts kept outside the repo:

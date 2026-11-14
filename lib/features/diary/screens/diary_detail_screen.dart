@@ -62,6 +62,7 @@ class _DiaryDetailScreenState extends ConsumerState<DiaryDetailScreen> {
       initialDate: entry.watchedOn,
       initialRating: entry.rating,
       initialNote: entry.note,
+      startedUnscored: entry.rating == null,
       confirmLabel: '保存修改',
     );
     if (record == null || !mounted) return;
@@ -195,21 +196,20 @@ class _DiaryDetailScreenState extends ConsumerState<DiaryDetailScreen> {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      final (TitleRating rating, String? error) =
+      final (TitleRating rating, String? _) =
           await ref.read(diaryRatingServiceProvider).fetch(
                 itemId: film.itemId,
                 title: film.title,
                 year: film.year,
                 doubanId: film.rating?.doubanId,
                 imdbId: film.rating?.imdbId,
+                tmdbId: film.item.movie?.tmdbId ??
+                    film.item.tvShow?.tmdbId,
+                isTv: film.isTv,
               );
+      // 抓不到就静默：底部弹提示条太吵，分数那块自己显示“—”。
       if (!rating.isEmpty) {
         await _notifier.saveRating(rating);
-      }
-      if (error != null && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(error)),
-        );
       }
     } finally {
       if (mounted) setState(() => _busy = false);

@@ -5,10 +5,12 @@ import 'package:core/models/media_type.dart';
 import 'package:core/models/movie.dart';
 import 'package:core/models/title_rating.dart';
 import 'package:core/models/tv_show.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/tmdb_api.dart';
+import '../../../core/services/api_key_initializer.dart';
 import '../../../shared/theme/app_colors.dart';
 import '../../../shared/widgets/cached_image.dart';
 import '../data/diary_rating_service.dart';
@@ -35,6 +37,8 @@ class _SearchHit {
   final Movie? movie;
   final TvShow? tvShow;
   final int watchCount;
+
+  int? get tmdbId => movie?.tmdbId ?? tvShow?.tmdbId;
 }
 
 /// 添加一部看过的 — TMDB search first, manual card when nothing matches.
@@ -125,9 +129,26 @@ class _DiarySearchScreenState extends ConsumerState<DiarySearchScreen> {
       if (!mounted || id != _requestId) return;
       setState(() {
         _loading = false;
-        _error = '搜索失败，检查网络后再试。';
+        _error = _explain(error);
       });
     }
+  }
+
+  /// 搜索失败最可能是没配 TMDB Key（空 key 一律被 401 打回），其次才是网络。
+  /// 两者分开说，省得用户对着满格信号找网。
+  String _explain(Object error) {
+    final String? key = ref.read(apiKeysProvider).tmdbApiKey;
+    if (key == null || key.isEmpty) {
+      return '还没配置 TMDB Key。去「设置 → TMDB Key」填一个，或者装上带内置 Key 的版本。';
+    }
+    if (error is DioException) {
+      final int? code = error.response?.statusCode;
+      if (code == 401) return 'TMDB Key 无效，去「设置 → TMDB Key」换一个。';
+      if (code == 429) return 'TMDB 限流了，过一会儿再搜。';
+      if (code != null) return 'TMDB 返回错误 $code，稍后再试。';
+      return '连不上 TMDB（${error.type.name}），检查网络后再试。';
+    }
+    return '搜索失败：$error';
   }
 
   /// Already in the diary? Show how many times — the row says 已看过 N 次.
@@ -180,11 +201,7 @@ class _DiarySearchScreenState extends ConsumerState<DiarySearchScreen> {
         ? await notifier.addTvShow(hit.tvShow!)
         : await notifier.addMovie(hit.movie!);
     unawaited(_fetchRatings(itemId, hit));
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('已加入想看：${hit.title}')),
-    );
-    Navigator.of(context).pop();
+    if (mounted) Navigator.of(context).pop();
   }
 
   /// 豆瓣 / IMDb in the background — the card fills in when it lands.
@@ -195,6 +212,8 @@ class _DiarySearchScreenState extends ConsumerState<DiarySearchScreen> {
                 itemId: itemId,
                 title: hit.title,
                 year: hit.year,
+                tmdbId: hit.tmdbId,
+                isTv: hit.isTv,
               );
       if (!rating.isEmpty) {
         await ref.read(diaryFilmsProvider.notifier).saveRating(rating);
@@ -281,6 +300,14 @@ class _DiarySearchScreenState extends ConsumerState<DiarySearchScreen> {
             color: AppColors.textPrimary,
           ),
         ),
+        actions: <Widget>[
+          IconButton(
+            tooltip: '手动创建卡片',
+            icon: Icon(Icons.add, size: 22, color: AppColors.textPrimary),
+            onPressed: _manual,
+          ),
+          const SizedBox(width: 4),
+        ],
       ),
       body: Column(
         children: <Widget>[
@@ -328,55 +355,6 @@ class _DiarySearchScreenState extends ConsumerState<DiarySearchScreen> {
           ),
           if (_loading) const LinearProgressIndicator(minHeight: 2),
           Expanded(child: _buildResults()),
-          SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
-              child: InkWell(
-                onTap: _manual,
-                borderRadius: BorderRadius.circular(12),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 12, vertical: 11),
-                  decoration: BoxDecoration(
-                    color: AppColors.surface,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppColors.surfaceBorder),
-                  ),
-                  child: Row(
-                    children: <Widget>[
-                      Icon(Icons.add_circle_outline,
-                          size: 17, color: AppColors.brand),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            Text(
-                              '搜不到？手动创建卡片',
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.textPrimary,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              '只填片名和日期就能先记上，海报和评分以后再补。',
-                              style: TextStyle(
-                                fontSize: 10.5,
-                                color: AppColors.textTertiary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
         ],
       ),
     );

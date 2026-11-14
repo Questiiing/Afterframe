@@ -7,6 +7,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../features/settings/providers/settings_provider.dart';
 import '../services/api_key_initializer.dart';
 import 'tmdb/tmdb_find_api.dart';
 import 'tmdb/tmdb_genres_api.dart';
@@ -18,8 +19,11 @@ import 'tmdb/tmdb_types.dart';
 export 'tmdb/tmdb_types.dart';
 
 final Provider<TmdbApi> tmdbApiProvider = Provider<TmdbApi>((Ref ref) {
-  final TmdbApi api = TmdbApi();
-  final ApiKeys keys = ref.read(apiKeysProvider);
+  // 界面只做中文：语言跟着设置走，别再退回上游的 ru-RU。
+  final String language =
+      ref.watch(settingsNotifierProvider.select((SettingsState s) => s.tmdbLanguage));
+  final TmdbApi api = TmdbApi(language: language.isEmpty ? 'zh-CN' : language);
+  final ApiKeys keys = ref.watch(apiKeysProvider);
   if (keys.tmdbApiKey != null && keys.tmdbApiKey!.isNotEmpty) {
     api.setApiKey(keys.tmdbApiKey!);
   }
@@ -29,7 +33,7 @@ final Provider<TmdbApi> tmdbApiProvider = Provider<TmdbApi>((Ref ref) {
 /// TMDB v3 facade over the sub-APIs in `tmdb/`; see `tmdb/README.md`
 /// for the layer breakdown.
 class TmdbApi {
-  TmdbApi({Dio? dio, String language = 'ru-RU'})
+  TmdbApi({Dio? dio, String language = 'zh-CN'})
       : _client = TmdbHttpClient(dio: dio, language: language) {
     _genres = TmdbGenresApi(_client);
     _movies = TmdbMoviesApi(_client, _genres);
@@ -59,6 +63,10 @@ class TmdbApi {
   bool get hasApiKey => _client.hasApiKey;
 
   void setApiKey(String apiKey) => _client.setApiKey(apiKey);
+
+  /// TMDB 的 external_ids 里带着 IMDb 号，IMDb 评分就靠它定位。
+  Future<String?> getImdbId(int tmdbId, {required bool isTv}) =>
+      isTv ? _tv.getImdbId(tmdbId) : _movies.getImdbId(tmdbId);
 
   void clearApiKey() {
     _client.clearApiKey();

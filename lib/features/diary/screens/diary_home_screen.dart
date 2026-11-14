@@ -234,15 +234,15 @@ class _DiaryHomeScreenState extends ConsumerState<DiaryHomeScreen> {
                 return LayoutBuilder(
                   builder: (BuildContext ctx, BoxConstraints constraints) {
                     final double cellWidth =
-                        (constraints.maxWidth - 14 * 2 - 11) / 2;
+                        (constraints.maxWidth - 14 * 2 - 14) / 2;
                     return GridView.builder(
                       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
                       gridDelegate:
                           SliverGridDelegateWithFixedCrossAxisCount(
                         crossAxisCount: 2,
-                        mainAxisSpacing: 11,
-                        crossAxisSpacing: 11,
-                        mainAxisExtent: cellWidth * 1.5 + 84,
+                        mainAxisSpacing: 14,
+                        crossAxisSpacing: 14,
+                        mainAxisExtent: cellWidth * 1.5 + 90,
                       ),
                       itemCount: slice.length,
                       itemBuilder: (BuildContext ctx, int index) {
