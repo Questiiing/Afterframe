@@ -45,24 +45,25 @@ class _DiaryDetailScreenState extends ConsumerState<DiaryDetailScreen> {
   }
 
   Future<void> _logAgain(DiaryFilm film) async {
-    final WatchRecord? record = await showRecordSheet(
+    await showRecordSheet(
       context,
+      draftId: film.newViewingDraftId,
       title: '记一次观看',
       subtitle: _subtitle(film),
       initialDate: DateTime.now(),
-    );
-    if (record == null || !mounted) return;
-    await _notifier.logViewing(
-      itemId: film.itemId,
-      watchedOn: record.date,
-      rating: record.rating,
-      note: record.note,
+      onSave: (WatchRecord record) => _notifier.logViewing(
+        itemId: film.itemId,
+        watchedOn: record.date,
+        rating: record.rating,
+        note: record.note,
+      ),
     );
   }
 
   Future<void> _editViewing(DiaryFilm film, WatchEntry entry) async {
-    final WatchRecord? record = await showRecordSheet(
+    await showRecordSheet(
       context,
+      draftId: 'entry:${entry.id}',
       title: '修改这次观看',
       subtitle: _subtitle(film),
       initialDate: entry.watchedOn,
@@ -70,15 +71,14 @@ class _DiaryDetailScreenState extends ConsumerState<DiaryDetailScreen> {
       initialNote: entry.note,
       startedUnscored: entry.rating == null,
       confirmLabel: '保存修改',
-    );
-    if (record == null || !mounted) return;
-    await _notifier.updateViewing(
-      entry.copyWith(
-        watchedOn: WatchEntry.dayOnly(record.date),
-        rating: record.rating,
-        note: record.note,
-        clearRating: record.rating == null,
-        clearNote: record.note == null,
+      onSave: (WatchRecord record) => _notifier.updateViewing(
+        entry.copyWith(
+          watchedOn: WatchEntry.dayOnly(record.date),
+          rating: record.rating,
+          note: record.note,
+          clearRating: record.rating == null,
+          clearNote: record.note == null,
+        ),
       ),
     );
   }

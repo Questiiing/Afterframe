@@ -60,6 +60,7 @@ app.*.symbols
 app.*.map.json
 
 # Android Studio will place build artifacts here
+*.apk
 /android/app/debug
 /android/app/profile
 /android/app/release

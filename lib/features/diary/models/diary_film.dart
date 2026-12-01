@@ -41,6 +41,10 @@ class DiaryFilm {
 
   bool get isTv => item.mediaType == MediaType.tvShow;
 
+  String get newViewingDraftId => tmdbId == null
+      ? 'item:$itemId'
+      : 'tmdb:${isTv ? 'tv' : 'movie'}:$tmdbId';
+
   /// The score of the newest viewing, not an average.
   double? get myRating => stats.lastRating;
 

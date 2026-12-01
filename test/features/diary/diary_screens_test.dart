@@ -11,6 +11,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tonkatsu_box/core/api/tmdb_api.dart';
 import 'package:tonkatsu_box/core/database/database_service.dart';
 import 'package:tonkatsu_box/features/diary/data/diary_rating_service.dart';
@@ -115,19 +116,21 @@ class _DelayedRatings implements DiaryRatingService {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+const MultiSearchResult _movieHit = MultiSearchResult(
+  mediaType: TmdbMediaType.movie,
+  movie: _movie,
+);
+
 class _SearchApi extends TmdbApi {
-  final Completer<List<Movie>> results = Completer<List<Movie>>();
+  Completer<List<MultiSearchResult>> results =
+      Completer<List<MultiSearchResult>>();
+  final List<String> queries = <String>[];
 
   @override
-  Future<List<Movie>> searchMovies(String query, {int page = 1, int? year}) =>
-      results.future;
-
-  @override
-  Future<List<TvShow>> searchTvShows(
-    String query, {
-    int page = 1,
-    int? firstAirDateYear,
-  }) async => const <TvShow>[];
+  Future<List<MultiSearchResult>> multiSearch(String query, {int page = 1}) {
+    queries.add(query);
+    return results.future;
+  }
 }
 
 void main() {
@@ -351,7 +354,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), _movie.title);
     await tester.pump(const Duration(milliseconds: 500));
-    api.results.complete(const <Movie>[_movie]);
+    api.results.complete(const <MultiSearchResult>[_movieHit]);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
     await tester.tap(find.byTooltip('加入想看'));
@@ -386,10 +389,89 @@ void main() {
     await tester.enterText(find.byType(TextField), _movie.title);
     await tester.pump(const Duration(milliseconds: 500));
     await tester.enterText(find.byType(TextField), '');
-    api.results.complete(const <Movie>[_movie]);
+    api.results.complete(const <MultiSearchResult>[_movieHit]);
     await tester.pumpAndSettle();
     expect(find.text('输入片名开始搜索'), findsOneWidget);
     expect(find.text(_movie.title), findsNothing);
+  });
+
+  testWidgets(
+    'a new viewing draft follows the same film from search to detail',
+    (WidgetTester tester) async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final _SearchApi api = _SearchApi()
+        ..results.complete(const <MultiSearchResult>[_movieHit]);
+      final List<Override> overrides = <Override>[
+        diaryRepositoryProvider.overrideWithValue(
+          _DiaryRepository(film: _film(_movie)),
+        ),
+        tmdbApiProvider.overrideWithValue(api),
+        diaryRatingServiceProvider.overrideWithValue(_DelayedRatings()),
+        diaryCreditsProvider.overrideWith(
+          (Ref ref, DiaryCreditsKey key) async => const TmdbCredits(),
+        ),
+      ];
+      await tester.pumpApp(
+        const DiarySearchScreen(),
+        prefs: prefs,
+        overrides: overrides,
+      );
+      await tester.enterText(find.byType(TextField), _movie.title);
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(_movie.title).last);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).last, '离开搜索后继续写');
+      await tester.pumpWidget(const SizedBox.shrink());
+      await prefs.reload();
+      await tester.pumpApp(
+        const DiaryDetailScreen(itemId: 1),
+        prefs: prefs,
+        overrides: overrides,
+      );
+      await tester.tap(find.text('再记一次'));
+      await tester.pumpAndSettle();
+      expect(find.text('已恢复草稿'), findsOneWidget);
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        '离开搜索后继续写',
+      );
+    },
+  );
+
+  testWidgets('retry keeps the query and recovers both media types', (
+    WidgetTester tester,
+  ) async {
+    final _SearchApi api = _SearchApi();
+    await tester.pumpApp(
+      const DiarySearchScreen(),
+      overrides: <Override>[
+        diaryRepositoryProvider.overrideWithValue(_DiaryRepository()),
+        tmdbApiProvider.overrideWithValue(api),
+      ],
+    );
+    await tester.enterText(find.byType(TextField), '同名');
+    await tester.pump(const Duration(milliseconds: 500));
+    api.results.completeError(const TmdbApiException('Connection timeout'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('连接 TMDB 超时'), findsOneWidget);
+    api.results = Completer<List<MultiSearchResult>>();
+    await tester.tap(find.text('重新搜索'));
+    await tester.pump();
+    api.results.complete(const <MultiSearchResult>[
+      _movieHit,
+      MultiSearchResult(
+        mediaType: TmdbMediaType.tv,
+        tvShow: TvShow(tmdbId: 11, title: '测试剧集'),
+      ),
+    ]);
+    await tester.pumpAndSettle();
+    expect(find.text(_movie.title), findsOneWidget);
+    expect(find.text('测试剧集'), findsOneWidget);
+    await tester.tap(find.byTooltip('刷新搜索'));
+    await tester.pumpAndSettle();
+    expect(api.queries, <String>['同名', '同名', '同名']);
   });
 
   test(

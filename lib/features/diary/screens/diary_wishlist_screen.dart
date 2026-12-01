@@ -105,19 +105,20 @@ class DiaryWishlistScreen extends ConsumerWidget {
     WidgetRef ref,
     DiaryFilm film,
   ) async {
-    final WatchRecord? record = await showRecordSheet(
+    final DiaryFilmsNotifier notifier = ref.read(diaryFilmsProvider.notifier);
+    await showRecordSheet(
       context,
+      draftId: film.newViewingDraftId,
       title: '记一次观看',
       subtitle: film.title,
       initialDate: DateTime.now(),
+      onSave: (WatchRecord record) => notifier.logViewing(
+        itemId: film.itemId,
+        watchedOn: record.date,
+        rating: record.rating,
+        note: record.note,
+      ),
     );
-    if (record == null) return;
-    await ref.read(diaryFilmsProvider.notifier).logViewing(
-          itemId: film.itemId,
-          watchedOn: record.date,
-          rating: record.rating,
-          note: record.note,
-        );
   }
 }
 

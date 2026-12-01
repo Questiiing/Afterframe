@@ -2,39 +2,23 @@ import 'dart:async';
 
 import 'package:core/models/image_type.dart';
 import 'package:core/models/media_type.dart';
-import 'package:core/models/movie.dart';
-import 'package:core/models/tv_show.dart';
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/tmdb_api.dart';
-import '../../../core/services/api_key_initializer.dart';
 import '../../../shared/theme/app_colors.dart';
 import '../models/diary_film.dart';
 import '../providers/diary_providers.dart';
+import '../utils/diary_format.dart';
 import '../widgets/diary_poster.dart';
 import '../widgets/record_sheet.dart';
 
-/// One row of the result list — a movie or a show, flattened.
-class _SearchHit {
-  const _SearchHit({
-    required this.title,
-    required this.year,
-    required this.isTv,
-    required this.posterUrl,
-    this.movie,
-    this.tvShow,
-    this.watchCount = 0,
-  });
-
-  final String title;
-  final int? year;
-  final bool isTv;
-  final String? posterUrl;
-  final Movie? movie;
-  final TvShow? tvShow;
-  final int watchCount;
+extension on MultiSearchResult {
+  bool get isTv => mediaType == TmdbMediaType.tv;
+  String get title => movie?.title ?? tvShow!.title;
+  int get id => movie?.tmdbId ?? tvShow!.tmdbId;
+  int? get year => movie?.releaseYear ?? tvShow?.firstAirYear;
+  String? get posterUrl => movie?.posterUrl ?? tvShow?.posterUrl;
 }
 
 /// 添加一部看过的 — TMDB search first, manual card when nothing matches.
@@ -52,7 +36,7 @@ class _DiarySearchScreenState extends ConsumerState<DiarySearchScreen> {
   final TextEditingController _controller = TextEditingController();
   Timer? _debounce;
 
-  List<_SearchHit> _hits = const <_SearchHit>[];
+  List<MultiSearchResult> _hits = const <MultiSearchResult>[];
   bool _loading = false;
   String? _error;
   String _query = '';
@@ -65,17 +49,21 @@ class _DiarySearchScreenState extends ConsumerState<DiarySearchScreen> {
     super.dispose();
   }
 
-  void _onChanged(String value) {
+  void _startSearch(String value, {bool immediately = false}) {
     _debounce?.cancel();
     final int id = ++_requestId;
     final String query = value.trim();
     setState(() {
-      _hits = const <_SearchHit>[];
+      _hits = const <MultiSearchResult>[];
       _query = query;
       _error = null;
       _loading = query.isNotEmpty;
     });
     if (query.isEmpty) return;
+    if (immediately) {
+      unawaited(_search(query, id));
+      return;
+    }
     _debounce = Timer(
       const Duration(milliseconds: 420),
       () => _search(query, id),
@@ -84,37 +72,12 @@ class _DiarySearchScreenState extends ConsumerState<DiarySearchScreen> {
 
   Future<void> _search(String query, int id) async {
     try {
-      final TmdbApi api = ref.read(tmdbApiProvider);
-      final List<Movie> movies = await api.searchMovies(query);
-      final List<TvShow> shows = await api.searchTvShows(query);
+      final List<MultiSearchResult> hits = await ref
+          .read(tmdbApiProvider)
+          .multiSearch(query);
       if (!mounted || id != _requestId) return;
-
-      final Map<int, DiaryFilm> known = <int, DiaryFilm>{
-        for (final DiaryFilm film
-            in ref.read(watchedFilmsProvider) ) film.itemId: film,
-      };
-
       setState(() {
-        _hits = <_SearchHit>[
-          for (final Movie movie in movies)
-            _SearchHit(
-              title: movie.title,
-              year: movie.releaseYear,
-              isTv: false,
-              posterUrl: movie.posterUrl,
-              movie: movie,
-              watchCount: _countFor(known, MediaType.movie, movie.tmdbId),
-            ),
-          for (final TvShow show in shows)
-            _SearchHit(
-              title: show.title,
-              year: show.firstAirYear,
-              isTv: true,
-              posterUrl: show.posterUrl,
-              tvShow: show,
-              watchCount: _countFor(known, MediaType.tvShow, show.tmdbId),
-            ),
-        ];
+        _hits = hits;
         _loading = false;
       });
     } catch (error) {
@@ -126,66 +89,57 @@ class _DiarySearchScreenState extends ConsumerState<DiarySearchScreen> {
     }
   }
 
-  /// 搜索失败最可能是没配 TMDB Key（空 key 一律被 401 打回），其次才是网络。
-  /// 两者分开说，省得用户对着满格信号找网。
   String _explain(Object error) {
-    final String? key = ref.read(apiKeysProvider).tmdbApiKey;
-    if (key == null || key.isEmpty) {
-      return '还没配置 TMDB Key。去「设置 → TMDB Key」填一个，或者装上带内置 Key 的版本。';
-    }
-    if (error is DioException) {
-      final int? code = error.response?.statusCode;
+    if (error is TmdbApiException) {
+      if (error.message == 'API key not set') {
+        return '请先到「设置 → TMDB Key」填写 Key。';
+      }
+      final int? code = error.statusCode;
       if (code == 401) return 'TMDB Key 无效，去「设置 → TMDB Key」换一个。';
       if (code == 429) return 'TMDB 限流了，过一会儿再搜。';
       if (code != null) return 'TMDB 返回错误 $code，稍后再试。';
-      return '连不上 TMDB（${error.type.name}），检查网络后再试。';
+      if (error.message == 'Connection timeout') return '连接 TMDB 超时，请重试。';
+      if (error.message == 'No internet connection') {
+        return '连不上 TMDB，请检查网络后重试。';
+      }
     }
-    return '搜索失败：$error';
+    return '搜索失败，请重试。';
   }
 
-  /// Already in the diary? Show how many times — the row says 已看过 N 次.
-  int _countFor(Map<int, DiaryFilm> known, MediaType type, int externalId) {
-    for (final DiaryFilm film in known.values) {
-      if (film.item.mediaType != type) continue;
-      final int? id = film.item.movie?.tmdbId ?? film.item.tvShow?.tmdbId;
-      if (id == externalId) return film.watchCount;
-    }
-    return 0;
+  String _draftId(String titleId) {
+    final DateTime? day = widget.initialDate;
+    return day == null ? titleId : 'day:${formatDiaryDate(day)}:$titleId';
   }
 
-  Future<void> _pick(_SearchHit hit) async {
-    final WatchRecord? record = await showRecordSheet(
+  Future<void> _pick(MultiSearchResult hit) async {
+    final DiaryFilmsNotifier notifier = ref.read(diaryFilmsProvider.notifier);
+    final bool saved = await showRecordSheet(
       context,
+      draftId: _draftId('tmdb:${hit.mediaType.name}:${hit.id}'),
       title: '记一次观看',
       subtitle: hit.year == null
           ? hit.title
           : '${hit.title} · ${hit.year} · ${hit.isTv ? '剧集' : '电影'}',
       initialDate: widget.initialDate ?? DateTime.now(),
+      onSave: (WatchRecord record) => hit.isTv
+          ? notifier.addTvShow(
+              hit.tvShow!,
+              watchedOn: record.date,
+              rating: record.rating,
+              note: record.note,
+            )
+          : notifier.addMovie(
+              hit.movie!,
+              watchedOn: record.date,
+              rating: record.rating,
+              note: record.note,
+            ),
     );
-    if (record == null || !mounted) return;
-
-    final DiaryFilmsNotifier notifier = ref.read(diaryFilmsProvider.notifier);
-    if (hit.isTv) {
-      await notifier.addTvShow(
-        hit.tvShow!,
-        watchedOn: record.date,
-        rating: record.rating,
-        note: record.note,
-      );
-    } else {
-      await notifier.addMovie(
-        hit.movie!,
-        watchedOn: record.date,
-        rating: record.rating,
-        note: record.note,
-      );
-    }
-
-    if (mounted) Navigator.of(context).pop();
+    if (saved && mounted) Navigator.of(context).pop();
   }
 
   /// 加入想看：建卡但不写观看记录，所以不进日历、不进统计。
-  Future<void> _addToWishlist(_SearchHit hit) async {
+  Future<void> _addToWishlist(MultiSearchResult hit) async {
     final DiaryFilmsNotifier notifier = ref.read(diaryFilmsProvider.notifier);
     if (hit.isTv) {
       await notifier.addTvShow(hit.tvShow!);
@@ -236,22 +190,23 @@ class _DiarySearchScreenState extends ConsumerState<DiarySearchScreen> {
     );
     if (isTv == null || title.isEmpty || !mounted) return;
 
-    final WatchRecord? record = await showRecordSheet(
+    final DiaryFilmsNotifier notifier = ref.read(diaryFilmsProvider.notifier);
+    final MediaType type = isTv ? MediaType.tvShow : MediaType.movie;
+    final bool saved = await showRecordSheet(
       context,
+      draftId: _draftId('manual:${type.name}:$title'),
       title: '记一次观看',
       subtitle: title,
       initialDate: widget.initialDate ?? DateTime.now(),
+      onSave: (WatchRecord record) => notifier.addManualFilm(
+        title: title,
+        mediaType: type,
+        watchedOn: record.date,
+        rating: record.rating,
+        note: record.note,
+      ),
     );
-    if (record == null || !mounted) return;
-
-    await ref.read(diaryFilmsProvider.notifier).addManualFilm(
-          title: title,
-          mediaType: isTv ? MediaType.tvShow : MediaType.movie,
-          watchedOn: record.date,
-          rating: record.rating,
-          note: record.note,
-        );
-    if (mounted) Navigator.of(context).pop();
+    if (saved && mounted) Navigator.of(context).pop();
   }
 
   @override
@@ -285,7 +240,9 @@ class _DiarySearchScreenState extends ConsumerState<DiarySearchScreen> {
             child: TextField(
               controller: _controller,
               autofocus: true,
-              onChanged: _onChanged,
+              onChanged: _startSearch,
+              onSubmitted: (String value) =>
+                  _startSearch(value, immediately: true),
               textInputAction: TextInputAction.search,
               style: const TextStyle(fontSize: 14),
               decoration: InputDecoration(
@@ -293,10 +250,24 @@ class _DiarySearchScreenState extends ConsumerState<DiarySearchScreen> {
                 isDense: true,
                 filled: true,
                 fillColor: AppColors.surface,
-                prefixIcon: Icon(Icons.search,
-                    size: 18, color: AppColors.textTertiary),
-                contentPadding:
-                    const EdgeInsets.symmetric(vertical: 13, horizontal: 12),
+                prefixIcon: Icon(
+                  Icons.search,
+                  size: 18,
+                  color: AppColors.textTertiary,
+                ),
+                suffixIcon: _query.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: '刷新搜索',
+                        icon: const Icon(Icons.refresh),
+                        onPressed: _loading
+                            ? null
+                            : () => _startSearch(_query, immediately: true),
+                      ),
+                contentPadding: const EdgeInsets.symmetric(
+                  vertical: 13,
+                  horizontal: 12,
+                ),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
                   borderSide: BorderSide(color: AppColors.surfaceBorder),
@@ -314,10 +285,7 @@ class _DiarySearchScreenState extends ConsumerState<DiarySearchScreen> {
               alignment: Alignment.centerLeft,
               child: Text(
                 '数据源：TMDB（中文）· 评分：豆瓣 + IMDb 自动补全',
-                style: TextStyle(
-                  fontSize: 10.5,
-                  color: AppColors.textTertiary,
-                ),
+                style: TextStyle(fontSize: 10.5, color: AppColors.textTertiary),
               ),
             ),
           ),
@@ -332,9 +300,19 @@ class _DiarySearchScreenState extends ConsumerState<DiarySearchScreen> {
     if (_loading) return const SizedBox.shrink();
     if (_error != null) {
       return Center(
-        child: Text(
-          _error!,
-          style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Text(
+              _error!,
+              style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+            ),
+            TextButton.icon(
+              onPressed: () => _startSearch(_query, immediately: true),
+              icon: const Icon(Icons.refresh),
+              label: const Text('重新搜索'),
+            ),
+          ],
         ),
       );
     }
@@ -346,14 +324,17 @@ class _DiarySearchScreenState extends ConsumerState<DiarySearchScreen> {
         ),
       );
     }
+    final Map<(bool, int?), int> counts = <(bool, int?), int>{
+      for (final DiaryFilm film in ref.watch(watchedFilmsProvider))
+        (film.isTv, film.tmdbId): film.watchCount,
+    };
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(14, 6, 14, 12),
       itemCount: _hits.length,
-      separatorBuilder: (BuildContext ctx, int i) => const SizedBox(
-        height: 8,
-      ),
+      separatorBuilder: (BuildContext ctx, int i) => const SizedBox(height: 8),
       itemBuilder: (BuildContext ctx, int index) {
-        final _SearchHit hit = _hits[index];
+        final MultiSearchResult hit = _hits[index];
+        final int watchCount = counts[(hit.isTv, hit.id)] ?? 0;
         return InkWell(
           onTap: () => _pick(hit),
           borderRadius: BorderRadius.circular(12),
@@ -393,7 +374,7 @@ class _DiarySearchScreenState extends ConsumerState<DiarySearchScreen> {
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        _hitMeta(hit),
+                        _hitMeta(hit, watchCount),
                         style: TextStyle(
                           fontSize: 11,
                           color: AppColors.textSecondary,
@@ -402,7 +383,7 @@ class _DiarySearchScreenState extends ConsumerState<DiarySearchScreen> {
                     ],
                   ),
                 ),
-                if (hit.watchCount == 0)
+                if (watchCount == 0)
                   IconButton(
                     tooltip: '加入想看',
                     onPressed: () => _addToWishlist(hit),
@@ -422,14 +403,14 @@ class _DiarySearchScreenState extends ConsumerState<DiarySearchScreen> {
     );
   }
 
-  String _hitMeta(_SearchHit hit) {
+  String _hitMeta(MultiSearchResult hit, int watchCount) {
     final List<String> parts = <String>[];
     if (hit.year != null) parts.add('${hit.year}');
     parts.add(hit.isTv ? '剧集' : '电影');
     final int? runtime = hit.movie?.runtime;
     if (runtime != null && runtime > 0) parts.add('$runtime 分钟');
-    if (hit.watchCount > 0) {
-      parts.add('已看过 ${hit.watchCount} 次');
+    if (watchCount > 0) {
+      parts.add('已看过 $watchCount 次');
     } else {
       parts.add('未看过');
     }

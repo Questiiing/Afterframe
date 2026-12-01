@@ -16,7 +16,7 @@ class TmdbHttpClient {
             ),
         _language = language;
 
-  static const Duration _timeout = Duration(seconds: 5);
+  static const Duration _timeout = Duration(seconds: 10);
   static const String _baseUrl = 'https://api.themoviedb.org/3';
 
   final Dio _dio;

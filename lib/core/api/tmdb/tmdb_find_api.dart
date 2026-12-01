@@ -112,15 +112,14 @@ class TmdbFindApi {
           .where((Map<String, dynamic> j) => j['media_type'] == 'tv')
           .toList();
 
-      if (movieItems.isNotEmpty) {
-        final Map<int, String> movieGenreMap =
-            await _genres.ensureMovieGenreMap();
-        _genres.resolveGenreIds(movieItems, movieGenreMap);
-      }
-      if (tvItems.isNotEmpty) {
-        final Map<int, String> tvGenreMap = await _genres.ensureTvGenreMap();
-        _genres.resolveGenreIds(tvItems, tvGenreMap);
-      }
+      await Future.wait<void>(<Future<void>>[
+        if (movieItems.isNotEmpty)
+          _genres.ensureMovieGenreMap().then((Map<int, String> genres) =>
+              _genres.resolveGenreIds(movieItems, genres)),
+        if (tvItems.isNotEmpty)
+          _genres.ensureTvGenreMap().then((Map<int, String> genres) =>
+              _genres.resolveGenreIds(tvItems, genres)),
+      ]);
 
       final List<MultiSearchResult> searchResults = <MultiSearchResult>[];
 
