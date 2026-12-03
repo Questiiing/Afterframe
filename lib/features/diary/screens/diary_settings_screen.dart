@@ -85,7 +85,7 @@ class DiarySettingsScreen extends ConsumerWidget {
           const SizedBox(height: 18),
           Center(
             child: Text(
-              '余帧 v0.3.0',
+              '余帧 v0.4.0',
               style: TextStyle(fontSize: 10.5, color: AppColors.textTertiary),
             ),
           ),

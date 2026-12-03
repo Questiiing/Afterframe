@@ -2,14 +2,30 @@ import 'package:core/models/media_type.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/api/tmdb_api.dart';
 import '../../../shared/theme/app_colors.dart';
 import '../../../shared/theme/app_spacing.dart';
 import '../models/diary_film.dart';
+import '../models/diary_genres.dart';
 import '../providers/diary_providers.dart';
 import '../widgets/diary_card.dart';
+import '../widgets/diary_genre_sheet.dart';
 import 'diary_detail_screen.dart';
 import 'diary_search_screen.dart';
 import 'diary_wishlist_screen.dart';
+
+enum _SearchScope {
+  all('全部'),
+  title('片名'),
+  director('导演'),
+  cast('主演');
+
+  const _SearchScope(this.label);
+
+  final String label;
+}
+
+typedef _Person = ({String name, _SearchScope role});
 
 /// Two columns, ten cards a page — the whole diary at a glance.
 class DiaryHomeScreen extends ConsumerStatefulWidget {
@@ -23,13 +39,46 @@ class _DiaryHomeScreenState extends ConsumerState<DiaryHomeScreen> {
   static const int _perPage = 10;
 
   int _page = 0;
+  final TextEditingController _searchController = TextEditingController();
+  String _query = '';
+  _SearchScope _scope = _SearchScope.all;
+  _Person? _person;
+  DiaryGenreFilter _genres = emptyDiaryGenreFilter;
 
-  void _openSearch() {
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _openAdd() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (BuildContext ctx) => const DiarySearchScreen(),
       ),
     );
+  }
+
+  void _search(String value) {
+    setState(() {
+      _query = value.trim().toLowerCase();
+      if (_query.isEmpty) _scope = _SearchScope.all;
+      _person = null;
+      _page = 0;
+    });
+  }
+
+  Future<void> _filterGenres() async {
+    FocusScope.of(context).unfocus();
+    final DiaryGenreFilter? result = await showDiaryGenreFilter(
+      context,
+      _genres,
+    );
+    if (result == null || !mounted) return;
+    setState(() {
+      _genres = result;
+      _page = 0;
+    });
   }
 
   void _openWishlist() {
@@ -50,9 +99,11 @@ class _DiaryHomeScreenState extends ConsumerState<DiaryHomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    ref.listen<MediaType?>(diaryTypeFilterProvider,
-        (MediaType? previous, MediaType? next) {
-      if ((previous ?? next) != next && _page != 0) setState(() => _page = 0);
+    ref.listen<MediaType?>(diaryTypeFilterProvider, (
+      MediaType? previous,
+      MediaType? next,
+    ) {
+      if (previous != next && _page != 0) setState(() => _page = 0);
     });
     ref.listen<DiarySort>(diarySortProvider,
         (DiarySort? previous, DiarySort next) {
@@ -63,12 +114,43 @@ class _DiaryHomeScreenState extends ConsumerState<DiaryHomeScreen> {
     final MediaType? filter = ref.watch(diaryTypeFilterProvider);
     final DiarySort sort = ref.watch(diarySortProvider);
     final List<DiaryFilm> all = async.valueOrNull ?? const <DiaryFilm>[];
-    final List<DiaryFilm> watched =
-        all.where((DiaryFilm f) => f.watchCount > 0).toList();
+    final List<DiaryFilm> watched = all
+        .where((DiaryFilm f) => f.watchCount > 0)
+        .toList();
+    final Map<_Person, Set<int>> people =
+        _query.isEmpty || _scope == _SearchScope.title
+        ? <_Person, Set<int>>{}
+        : _findPeople(
+            watched,
+            ref.watch(diaryCachedCreditsProvider).valueOrNull ??
+                const <DiaryCreditsKey, TmdbCredits>{},
+          );
+    final Set<int> personResults = <int>{
+      if (_person != null)
+        ...?people[_person]
+      else
+        for (final Set<int> ids in people.values) ...ids,
+    };
     final List<DiaryFilm> shown = sortDiaryFilms(
       watched
+          .where((DiaryFilm f) => filter == null || f.item.mediaType == filter)
+          .where(_matchesGenres)
           .where(
-            (DiaryFilm f) => filter == null || f.item.mediaType == filter,
+            (DiaryFilm film) =>
+                _query.isEmpty ||
+                personResults.contains(film.itemId) ||
+                (_person == null &&
+                    (_scope == _SearchScope.title ||
+                        _scope == _SearchScope.all) &&
+                    <String?>[
+                      film.title,
+                      film.ratingSearchTitle,
+                      film.item.movie?.originalTitle,
+                      film.item.tvShow?.originalTitle,
+                    ].any(
+                      (String? title) =>
+                          title?.toLowerCase().contains(_query) ?? false,
+                    )),
           )
           .toList(),
       sort,
@@ -129,7 +211,7 @@ class _DiaryHomeScreenState extends ConsumerState<DiaryHomeScreen> {
                   shape: const CircleBorder(),
                   child: InkWell(
                     customBorder: const CircleBorder(),
-                    onTap: _openSearch,
+                    onTap: _openAdd,
                     child: SizedBox(
                       width: 34,
                       height: 34,
@@ -142,94 +224,89 @@ class _DiaryHomeScreenState extends ConsumerState<DiaryHomeScreen> {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 6, 14, 0),
-            child: InkWell(
-              onTap: _openSearch,
-              borderRadius: BorderRadius.circular(12),
-              child: Container(
-                height: 40,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.surfaceBorder),
-                ),
-                child: Row(
-                  children: <Widget>[
-                    Icon(
-                      Icons.search,
-                      size: 17,
-                      color: AppColors.textTertiary,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      '搜索电影 / 剧集',
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: AppColors.textTertiary,
+            child: TextField(
+              controller: _searchController,
+              onChanged: _search,
+              textInputAction: TextInputAction.search,
+              style: const TextStyle(fontSize: 14),
+              decoration: InputDecoration(
+                hintText: '搜索片名、导演、主演',
+                isDense: true,
+                filled: true,
+                fillColor: AppColors.surface,
+                prefixIcon: const Icon(Icons.search, size: 18),
+                suffixIcon: _searchController.text.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: '清空搜索',
+                        icon: const Icon(Icons.close, size: 18),
+                        onPressed: () {
+                          _searchController.clear();
+                          _search('');
+                        },
                       ),
-                    ),
-                  ],
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: AppColors.surfaceBorder),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: AppColors.surfaceBorder),
                 ),
               ),
             ),
           ),
+          if (_query.isNotEmpty) _searchOptions(people),
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 12, 14, 2),
-            child: Row(
-              children: <Widget>[
-                _typeChip('全部', null, filter),
-                const SizedBox(width: 8),
-                _typeChip('电影', MediaType.movie, filter),
-                const SizedBox(width: 8),
-                _typeChip('剧集', MediaType.tvShow, filter),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Align(
-                    alignment: Alignment.centerRight,
-                    child: PopupMenuButton<DiarySort>(
-                      tooltip: '排序',
-                      initialValue: sort,
-                      onSelected: (DiarySort value) =>
-                          ref.read(diarySortProvider.notifier).set(value),
-                      itemBuilder: (BuildContext ctx) =>
-                          <PopupMenuEntry<DiarySort>>[
-                            for (final DiarySort value in DiarySort.values)
-                              PopupMenuItem<DiarySort>(
-                                value: value,
-                                child: Text(
-                                  value.label,
-                                  style: const TextStyle(fontSize: 13),
-                                ),
-                              ),
-                          ],
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 6),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            Flexible(
-                              child: Text(
-                                '排序：${sort.label}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: AppColors.textSecondary,
-                                ),
-                              ),
-                            ),
-                            Icon(
-                              Icons.expand_more,
-                              size: 16,
-                              color: AppColors.textSecondary,
-                            ),
-                          ],
-                        ),
-                      ),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Wrap(
+                spacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: <Widget>[
+                  _typeChip('全部', null, filter),
+                  _typeChip('电影', MediaType.movie, filter),
+                  _typeChip('剧集', MediaType.tvShow, filter),
+                  TextButton(
+                    onPressed: _filterGenres,
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      minimumSize: const Size(0, 40),
+                      foregroundColor: _genres.selected.isEmpty
+                          ? AppColors.textSecondary
+                          : AppColors.brand,
+                    ),
+                    child: Text(
+                      _genres.selected.isEmpty
+                          ? '筛选'
+                          : '筛选 ${_genres.selected.length}',
                     ),
                   ),
-                ),
-              ],
+                  PopupMenuButton<DiarySort>(
+                    tooltip: '排序 · ${sort.label}',
+                    icon: Icon(
+                      Icons.sort,
+                      size: 20,
+                      color: AppColors.textSecondary,
+                    ),
+                    initialValue: sort,
+                    onSelected: (DiarySort value) =>
+                        ref.read(diarySortProvider.notifier).set(value),
+                    itemBuilder: (BuildContext ctx) =>
+                        <PopupMenuEntry<DiarySort>>[
+                          for (final DiarySort value in DiarySort.values)
+                            PopupMenuItem<DiarySort>(
+                              value: value,
+                              child: Text(
+                                value.label,
+                                style: const TextStyle(fontSize: 13),
+                              ),
+                            ),
+                        ],
+                  ),
+                ],
+              ),
             ),
           ),
           Expanded(
@@ -240,7 +317,14 @@ class _DiaryHomeScreenState extends ConsumerState<DiaryHomeScreen> {
               ),
               data: (List<DiaryFilm> _) {
                 if (shown.isEmpty) {
-                  return _EmptyState(onAdd: _openSearch);
+                  return watched.isEmpty
+                      ? _EmptyState(onAdd: _openAdd)
+                      : Center(
+                          child: Text(
+                            '没有符合条件的观影记录',
+                            style: TextStyle(color: AppColors.textSecondary),
+                          ),
+                        );
                 }
                 return LayoutBuilder(
                   builder: (BuildContext ctx, BoxConstraints constraints) {
@@ -249,6 +333,8 @@ class _DiaryHomeScreenState extends ConsumerState<DiaryHomeScreen> {
                     final double detailsHeight =
                         44 + MediaQuery.textScalerOf(ctx).scale(46);
                     return GridView.builder(
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
                       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
                       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                         crossAxisCount: 2,
@@ -303,6 +389,97 @@ class _DiaryHomeScreenState extends ConsumerState<DiaryHomeScreen> {
       ),
     );
   }
+
+  bool _matchesGenres(DiaryFilm film) {
+    if (_genres.selected.isEmpty) return true;
+    final DiaryGenres genres = film.genres;
+    return _genres.matchAll
+        ? _genres.selected.every(genres.contains)
+        : _genres.selected.any(genres.contains);
+  }
+
+  Map<_Person, Set<int>> _findPeople(
+    List<DiaryFilm> films,
+    Map<DiaryCreditsKey, TmdbCredits> credits,
+  ) {
+    final Map<_Person, Set<int>> people = <_Person, Set<int>>{};
+    for (final DiaryFilm film in films) {
+      final int? id = film.tmdbId;
+      final TmdbCredits? cached = id == null
+          ? null
+          : credits[(tmdbId: id, isTv: film.isTv)];
+      void add(_SearchScope role, Iterable<String> names) {
+        if (_scope != _SearchScope.all && _scope != role) return;
+        for (final String raw in names) {
+          final String name = raw.trim();
+          if (name.toLowerCase().contains(_query)) {
+            people
+                .putIfAbsent((name: name, role: role), () => <int>{})
+                .add(film.itemId);
+          }
+        }
+      }
+
+      add(_SearchScope.director, <String>{
+        ...?cached?.directors,
+        ...?film.item.movie?.directors,
+      });
+      add(_SearchScope.cast, cached?.cast ?? const <String>[]);
+    }
+    return people;
+  }
+
+  Widget _searchOptions(Map<_Person, Set<int>> people) => Column(
+    children: <Widget>[
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        child: Row(
+          children: <Widget>[
+            for (final _SearchScope scope in _SearchScope.values)
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: ChoiceChip(
+                  label: Text(scope == _SearchScope.all ? '全部字段' : scope.label),
+                  selected: _scope == scope,
+                  onSelected: (_) => setState(() {
+                    _scope = scope;
+                    _person = null;
+                    _page = 0;
+                  }),
+                ),
+              ),
+          ],
+        ),
+      ),
+      if (people.isNotEmpty)
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          child: Row(
+            children: <Widget>[
+              for (final MapEntry<_Person, Set<int>> match in people.entries)
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: ChoiceChip(
+                    label: Text(
+                      '${match.key.name} · ${match.key.role.label} · 已看 ${match.value.length} 部',
+                    ),
+                    selected: _person == match.key,
+                    onSelected: (bool selected) {
+                      FocusScope.of(context).unfocus();
+                      setState(() {
+                        _person = selected ? match.key : null;
+                        _page = 0;
+                      });
+                    },
+                  ),
+                ),
+            ],
+          ),
+        ),
+    ],
+  );
 
   Widget _pagerButton(String label, VoidCallback? onTap) {
     final bool enabled = onTap != null;

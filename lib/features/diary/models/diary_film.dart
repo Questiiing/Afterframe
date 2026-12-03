@@ -4,12 +4,15 @@ import 'package:core/models/media_type.dart';
 import 'package:core/models/title_rating.dart';
 import 'package:core/models/watch_entry.dart';
 
+import 'diary_genres.dart';
+
 /// A card on the home grid: the title plus everything the six fields need.
 class DiaryFilm {
   const DiaryFilm({
     required this.item,
     required this.stats,
     this.rating,
+    this.genreOverride,
   });
 
   final CollectionItem item;
@@ -19,6 +22,11 @@ class DiaryFilm {
 
   /// 豆瓣 / IMDb cache; null until a lookup has run.
   final TitleRating? rating;
+  final DiaryGenres? genreOverride;
+
+  DiaryGenres get genres =>
+      genreOverride ??
+      DiaryGenres.fromMetadata(item.genres ?? const <String>[]);
 
   int get itemId => item.id;
 

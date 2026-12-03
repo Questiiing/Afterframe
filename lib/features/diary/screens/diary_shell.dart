@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../shared/theme/app_colors.dart';
+import '../models/diary_film.dart';
 import '../providers/diary_providers.dart';
 import 'diary_calendar_screen.dart';
 import 'diary_home_screen.dart';
@@ -31,11 +32,22 @@ class _DiaryShellState extends ConsumerState<DiaryShell> {
       final DiaryFilmsNotifier diary = ref.read(diaryFilmsProvider.notifier);
       unawaited(diary.refreshLocalizedTitles());
       unawaited(diary.fillMissingRatings());
+      unawaited(
+        ref
+            .read(diaryCreditsLoaderProvider)
+            .fillMissing(ref.read(watchedFilmsProvider)),
+      );
     });
   }
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(watchedFilmsProvider, (_, List<DiaryFilm> films) {
+      unawaited(ref.read(diaryCreditsLoaderProvider).fillMissing(films));
+    });
+    ref.listen(diaryCreditsLoaderProvider, (_, DiaryCreditsLoader loader) {
+      unawaited(loader.fillMissing(ref.read(watchedFilmsProvider)));
+    });
     return Scaffold(
       backgroundColor: AppColors.background,
       body: IndexedStack(

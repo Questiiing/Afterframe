@@ -12,9 +12,11 @@ import '../../../core/services/image_cache_service.dart';
 import '../../../shared/theme/app_colors.dart';
 import '../../collections/widgets/custom_item/cover_image_picker.dart';
 import '../models/diary_film.dart';
+import '../models/diary_genres.dart';
 import '../providers/diary_providers.dart';
 import '../utils/diary_format.dart';
 import '../widgets/diary_poster.dart';
+import '../widgets/diary_genre_sheet.dart';
 import '../widgets/record_sheet.dart';
 
 /// Everything about one title: poster, my newest score, the note I left, and
@@ -381,6 +383,7 @@ class _DiaryDetailScreenState extends ConsumerState<DiaryDetailScreen> {
           credits: _credits(film),
           busy: _busy,
           onRefreshRatings: () => _refreshRatings(film),
+          onEditGenres: () => _editGenres(film),
         ),
         Padding(
           padding: const EdgeInsets.only(top: 20, bottom: 8),
@@ -442,6 +445,23 @@ class _DiaryDetailScreenState extends ConsumerState<DiaryDetailScreen> {
         const TmdbCredits();
   }
 
+  Future<void> _editGenres(DiaryFilm film) async {
+    final DiaryGenres? genres = await showDiaryGenreEditor(
+      context,
+      film.genres,
+    );
+    if (genres == null || !mounted) return;
+    try {
+      await _notifier.saveGenres(film.itemId, genres);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('分类保存失败，请重试。')));
+      }
+    }
+  }
+
   String _metaLine(DiaryFilm film) {
     final List<String> parts = <String>[];
     final int? year = film.year;
@@ -449,9 +469,6 @@ class _DiaryDetailScreenState extends ConsumerState<DiaryDetailScreen> {
     parts.add(film.isTv ? '剧集' : '电影');
     final int? runtime = film.item.movie?.runtime;
     if (runtime != null && runtime > 0) parts.add('$runtime 分钟');
-    final String? genres = film.item.movie?.genresString ??
-        film.item.tvShow?.genres?.take(2).join(' / ');
-    if (genres != null && genres.isNotEmpty) parts.add(genres);
     return parts.join(' · ');
   }
 }
@@ -616,12 +633,14 @@ class _FactsSection extends StatelessWidget {
     required this.credits,
     required this.busy,
     required this.onRefreshRatings,
+    required this.onEditGenres,
   });
 
   final DiaryFilm film;
   final TmdbCredits credits;
   final bool busy;
   final VoidCallback onRefreshRatings;
+  final VoidCallback onEditGenres;
 
   @override
   Widget build(BuildContext context) {
@@ -663,8 +682,6 @@ class _FactsSection extends StatelessWidget {
         : credits.directors;
     add('导演', directors.join(' / '));
     add('主演', credits.cast.join(' / '));
-    add('类型',
-        film.item.movie?.genresString ?? film.item.tvShow?.genres?.join(' / '));
     final int? runtime = film.item.movie?.runtime;
     if (runtime != null && runtime > 0) add('时长', '$runtime 分钟');
     add('豆瓣', formatScore(film.doubanRating));
@@ -715,17 +732,47 @@ class _FactsSection extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 6),
-          if (rows.isEmpty)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Text(
-                '还没有更多资料。',
-                style:
-                    TextStyle(fontSize: 11.5, color: AppColors.textTertiary),
+          ...rows,
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  film.isTv ? '剧集类型' : '电影类型',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: AppColors.textTertiary,
+                  ),
+                ),
               ),
-            )
-          else
-            ...rows,
+              TextButton(onPressed: onEditGenres, child: const Text('编辑分类')),
+            ],
+          ),
+          _genreTags(film.genres),
+        ],
+      ),
+    );
+  }
+
+  Widget _genreTags(DiaryGenres genres) {
+    if (genres.primary.isEmpty && genres.secondary.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Text(
+          '未分类',
+          style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        children: <Widget>[
+          for (final DiaryGenre genre in genres.primary)
+            DiaryGenreTag(genre: genre, primary: true),
+          for (final DiaryGenre genre in genres.secondary)
+            DiaryGenreTag(genre: genre, primary: false),
         ],
       ),
     );

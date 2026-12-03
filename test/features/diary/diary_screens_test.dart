@@ -17,6 +17,7 @@ import 'package:tonkatsu_box/core/database/database_service.dart';
 import 'package:tonkatsu_box/features/diary/data/diary_rating_service.dart';
 import 'package:tonkatsu_box/features/diary/data/diary_repository.dart';
 import 'package:tonkatsu_box/features/diary/models/diary_film.dart';
+import 'package:tonkatsu_box/features/diary/models/diary_genres.dart';
 import 'package:tonkatsu_box/features/diary/providers/diary_providers.dart';
 import 'package:tonkatsu_box/features/diary/screens/diary_calendar_screen.dart';
 import 'package:tonkatsu_box/features/diary/screens/diary_detail_screen.dart';
@@ -25,18 +26,24 @@ import 'package:tonkatsu_box/features/diary/screens/diary_search_screen.dart';
 import 'package:tonkatsu_box/features/diary/screens/diary_settings_screen.dart';
 import 'package:tonkatsu_box/features/diary/utils/diary_format.dart';
 import 'package:tonkatsu_box/features/diary/widgets/diary_card.dart';
+import 'package:tonkatsu_box/features/diary/widgets/diary_genre_sheet.dart';
 
 import '../../helpers/pump_app.dart';
 
 const Movie _movie = Movie(tmdbId: 11, title: '测试电影');
 
 class _DiaryRepository extends DiaryRepository {
-  _DiaryRepository({this.film}) : super(DatabaseService());
+  _DiaryRepository({this.film, this.otherFilms = const <DiaryFilm>[]})
+    : super(DatabaseService());
 
   DiaryFilm? film;
+  final List<DiaryFilm> otherFilms;
 
   @override
-  Future<List<DiaryFilm>> loadFilms() async => <DiaryFilm>[?film];
+  Future<List<DiaryFilm>> loadFilms() async => <DiaryFilm>[
+    ?film,
+    ...otherFilms,
+  ];
 
   @override
   Future<DiaryFilm?> loadFilm(int itemId) async => film;
@@ -71,11 +78,22 @@ class _DiaryRepository extends DiaryRepository {
   Future<void> saveRating(TitleRating rating) async {
     film = _film(_movie, rating: rating);
   }
+
+  @override
+  Future<void> saveGenres(int itemId, DiaryGenres genres) async {
+    final DiaryFilm existing = film!;
+    film = DiaryFilm(
+      item: existing.item,
+      stats: existing.stats,
+      rating: existing.rating,
+      genreOverride: genres,
+    );
+  }
 }
 
-DiaryFilm _film(Movie movie, {TitleRating? rating}) => DiaryFilm(
+DiaryFilm _film(Movie movie, {TitleRating? rating, int count = 1}) => DiaryFilm(
   item: CollectionItem(
-    id: 1,
+    id: movie.tmdbId == 11 ? 1 : movie.tmdbId,
     collectionId: null,
     status: ItemStatus.notStarted,
     mediaType: MediaType.movie,
@@ -83,7 +101,7 @@ DiaryFilm _film(Movie movie, {TitleRating? rating}) => DiaryFilm(
     addedAt: DateTime(2020),
     movie: movie,
   ),
-  stats: const WatchStats(count: 1),
+  stats: WatchStats(count: count),
   rating: rating,
 );
 
@@ -134,6 +152,135 @@ class _SearchApi extends TmdbApi {
 }
 
 void main() {
+  testWidgets(
+    'home combines bottom-sheet filters with search of the full diary',
+    (WidgetTester tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 950));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final _DiaryRepository repo = _DiaryRepository(
+        otherFilms: <DiaryFilm>[
+          for (int id = 1; id <= 10; id++)
+            _film(Movie(tmdbId: 100 + id, title: '其他电影 $id')),
+          _film(
+            const Movie(
+              tmdbId: 21,
+              title: '双标签',
+              originalTitle: 'Double Genre',
+              genres: <String>['喜剧', '动作'],
+            ),
+            count: 3,
+          ),
+          _film(const Movie(tmdbId: 22, title: '单标签', genres: <String>['动作'])),
+          _film(
+            const Movie(tmdbId: 23, title: '主演的电影', genres: <String>['动作']),
+          ),
+          _film(const Movie(tmdbId: 24, title: '未看的电影'), count: 0),
+        ],
+      );
+      await tester.pumpApp(
+        const DiaryHomeScreen(),
+        wrapInScaffold: true,
+        overrides: <Override>[
+          diaryRepositoryProvider.overrideWithValue(repo),
+          diaryCachedCreditsProvider.overrideWith(
+            (Ref ref) async => const <DiaryCreditsKey, TmdbCredits>{
+              (tmdbId: 21, isTv: false): TmdbCredits(
+                directors: <String>['同名 导演'],
+              ),
+              (tmdbId: 22, isTv: false): TmdbCredits(
+                directors: <String>['同名 导演'],
+              ),
+              (tmdbId: 23, isTv: false): TmdbCredits(cast: <String>['同名 导演']),
+              (tmdbId: 24, isTv: false): TmdbCredits(
+                directors: <String>['同名 导演'],
+              ),
+            },
+          ),
+        ],
+      );
+      await tester.tap(find.text('下一页'));
+      await tester.pumpAndSettle();
+      expect(find.text('2 / 2'), findsOneWidget);
+      await tester.tap(find.text('筛选'));
+      await tester.pumpAndSettle();
+      expect(find.byType(BottomSheet), findsOneWidget);
+      await tester.tap(find.text('喜剧'));
+      await tester.tap(find.text('动作'));
+      await tester.tap(find.text('确认筛选'));
+      await tester.pumpAndSettle();
+      expect(find.text('筛选 2'), findsOneWidget);
+      expect(find.byType(DiaryCard), findsNWidgets(3));
+      await tester.enterText(find.byType(TextField), '同名');
+      await tester.pumpAndSettle();
+      final Finder director = find.text('同名 导演 · 导演 · 已看 2 部');
+      expect(director, findsOneWidget);
+      expect(find.text('同名 导演 · 主演 · 已看 1 部'), findsOneWidget);
+      await tester.tap(director);
+      await tester.pumpAndSettle();
+      expect(find.byType(DiaryCard), findsNWidgets(2));
+      await tester.tap(find.text('筛选 2'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('满足全部标签'));
+      await tester.tap(find.text('确认筛选'));
+      await tester.pumpAndSettle();
+      expect(find.text('双标签'), findsOneWidget);
+      expect(find.text('单标签'), findsNothing);
+      expect(director, findsOneWidget);
+      await tester.tap(find.text('筛选 2'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('重置'));
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('筛选 2'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'DOUBLE GENRE');
+      await tester.pumpAndSettle();
+      expect(find.text('双标签'), findsOneWidget);
+      expect(find.byType(DiarySearchScreen), findsNothing);
+    },
+  );
+
+  testWidgets('detail can move a tag from secondary to primary', (
+    WidgetTester tester,
+  ) async {
+    final _DiaryRepository repo = _DiaryRepository(
+      film: _film(
+        const Movie(tmdbId: 11, title: '逃学威龙', genres: <String>['喜剧', '动作']),
+      ),
+    );
+    await tester.pumpApp(
+      const DiaryDetailScreen(itemId: 1),
+      overrides: <Override>[
+        diaryRepositoryProvider.overrideWithValue(repo),
+        diaryRatingServiceProvider.overrideWithValue(_DelayedRatings()),
+        diaryCreditsProvider.overrideWith(
+          (Ref ref, DiaryCreditsKey key) async => const TmdbCredits(),
+        ),
+      ],
+    );
+    final Finder edit = find.text('编辑分类');
+    await tester.ensureVisible(edit);
+    await tester.tap(edit);
+    await tester.pumpAndSettle();
+    final Finder action = find.descendant(
+      of: find.byType(BottomSheet),
+      matching: find.text('动作'),
+    );
+    await tester.tap(action);
+    await tester.pumpAndSettle();
+    expect(find.text('主要类型 2'), findsOneWidget);
+    expect(find.text('次要类型 0'), findsOneWidget);
+    await tester.tap(find.text('保存分类'));
+    await tester.pumpAndSettle();
+    final List<DiaryGenreTag> tags = tester
+        .widgetList<DiaryGenreTag>(find.byType(DiaryGenreTag))
+        .toList();
+    expect(tags.map((DiaryGenreTag tag) => tag.genre), <DiaryGenre>[
+      DiaryGenre.comedy,
+      DiaryGenre.action,
+    ]);
+    expect(tags.every((DiaryGenreTag tag) => tag.primary), isTrue);
+  });
+
   testWidgets(
     'settings omit rating toggles and detail shows both scores and one note',
     (WidgetTester tester) async {

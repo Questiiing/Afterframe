@@ -13,6 +13,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:tonkatsu_box/core/api/tmdb_api.dart';
 import 'package:tonkatsu_box/core/database/database_service.dart';
 import 'package:tonkatsu_box/features/diary/data/diary_repository.dart';
+import 'package:tonkatsu_box/features/diary/models/diary_genres.dart';
 import 'package:tonkatsu_box/features/diary/providers/diary_providers.dart';
 
 class _TestDatabase extends DatabaseService {
@@ -175,10 +176,43 @@ void main() {
     );
     addTearDown(upgraded.close);
     final DiaryRepository newRepo = DiaryRepository(_TestDatabase(upgraded));
-    expect(await upgraded.getVersion(), 71);
+    expect(await upgraded.getVersion(), 72);
     expect((await newRepo.viewings(id)).single.note, '旧记录');
     final TitleRating rating = (await newRepo.ratingFor(id))!;
     expect(rating.doubanRating, 9.5);
     expect(rating.attemptedAt, isNull);
   });
+
+  test(
+    'classification overrides persist independently of TMDB metadata',
+    () async {
+      const Movie comedy = Movie(
+        tmdbId: 12,
+        title: '逃学威龙',
+        genres: <String>['动作', 'Comedy'],
+      );
+      final int id = await repo.addMovie(comedy, watchedOn: DateTime(2025));
+      final DiaryGenres suggested = (await repo.loadFilms()).single.genres;
+      expect(suggested.primary, <DiaryGenre>{DiaryGenre.comedy});
+      expect(suggested.secondary, <DiaryGenre>{DiaryGenre.action});
+
+      await repo.saveGenres(
+        id,
+        const DiaryGenres(
+          primary: <DiaryGenre>{DiaryGenre.action, DiaryGenre.crime},
+          secondary: <DiaryGenre>{DiaryGenre.action, DiaryGenre.comedy},
+        ),
+      );
+      await repo.saveMovie(comedy.copyWith(genres: <String>['剧情']));
+      final DiaryGenres saved = (await repo.loadFilm(id))!.genres;
+      expect(saved.primary, <DiaryGenre>{DiaryGenre.action, DiaryGenre.crime});
+      expect(saved.secondary, <DiaryGenre>{DiaryGenre.comedy});
+
+      await repo.saveGenres(id, const DiaryGenres());
+      expect((await repo.loadFilms()).single.genres.primary, isEmpty);
+      expect((await repo.viewings(id)).single.watchedOn, DateTime(2025));
+      await repo.deleteFilm(id);
+      expect(await db.query('diary_genre_overrides'), isEmpty);
+    },
+  );
 }

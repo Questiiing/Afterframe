@@ -15,6 +15,7 @@ import '../../settings/providers/settings_provider.dart';
 import '../data/diary_rating_service.dart';
 import '../data/diary_repository.dart';
 import '../models/diary_film.dart';
+import '../models/diary_genres.dart';
 
 /// Home-grid order. All descending except by title.
 enum DiarySort { lastWatched, myRating, doubanRating, title }
@@ -333,6 +334,11 @@ class DiaryFilmsNotifier extends AsyncNotifier<List<DiaryFilm>> {
     await reload();
   }
 
+  Future<void> saveGenres(int itemId, DiaryGenres genres) async {
+    await _repo.saveGenres(itemId, genres);
+    await reload();
+  }
+
   Future<void> deleteFilm(int itemId) async {
     await _repo.deleteFilm(itemId);
     await reload();
@@ -421,20 +427,97 @@ final FutureProviderFamily<List<WatchEntry>, int> itemViewingsProvider =
 
 typedef DiaryCreditsKey = ({int tmdbId, bool isTv});
 
-/// A successful response is cached even when TMDB lists no credits.
+final AutoDisposeFutureProvider<Map<DiaryCreditsKey, TmdbCredits>>
+diaryCachedCreditsProvider =
+    FutureProvider.autoDispose<Map<DiaryCreditsKey, TmdbCredits>>((Ref ref) {
+      final String language = ref.watch(
+        tmdbApiProvider.select((TmdbApi api) => api.language),
+      );
+      return ref.watch(diaryRepositoryProvider).loadAllCredits(language);
+    });
+
+final Provider<DiaryCreditsLoader> diaryCreditsLoaderProvider =
+    Provider<DiaryCreditsLoader>((Ref ref) {
+      final DiaryCreditsLoader loader = DiaryCreditsLoader(
+        ref.watch(diaryRepositoryProvider),
+        ref.watch(tmdbApiProvider),
+        () => ref.invalidate(diaryCachedCreditsProvider),
+      );
+      ref.onDispose(loader.dispose);
+      return loader;
+    });
+
 final AutoDisposeFutureProviderFamily<TmdbCredits, DiaryCreditsKey>
-    diaryCreditsProvider =
-    FutureProvider.autoDispose.family<TmdbCredits, DiaryCreditsKey>(
-    (Ref ref, DiaryCreditsKey key) async {
-  final TmdbApi api = ref.watch(tmdbApiProvider);
-  final DiaryRepository repo = ref.watch(diaryRepositoryProvider);
-  final String language = api.language;
-  final TmdbCredits? cached =
-      await repo.loadCredits(key.tmdbId, key.isTv, language);
-  if (cached != null) return cached;
-  if (!api.hasApiKey) return const TmdbCredits();
-  final TmdbCredits? fetched = await api.getCredits(key.tmdbId, isTv: key.isTv);
-  if (fetched == null) return const TmdbCredits();
-  await repo.saveCredits(key.tmdbId, key.isTv, language, fetched);
-  return fetched;
-});
+diaryCreditsProvider = FutureProvider.autoDispose
+    .family<TmdbCredits, DiaryCreditsKey>(
+      (Ref ref, DiaryCreditsKey key) =>
+          ref.watch(diaryCreditsLoaderProvider).load(key),
+    );
+
+/// Shares pending credits requests between detail and library backfill.
+class DiaryCreditsLoader {
+  DiaryCreditsLoader(this._repo, this._api, this._onSaved);
+
+  final DiaryRepository _repo;
+  final TmdbApi _api;
+  final void Function() _onSaved;
+  final Map<DiaryCreditsKey, Future<TmdbCredits>> _pending =
+      <DiaryCreditsKey, Future<TmdbCredits>>{};
+  final Set<DiaryCreditsKey> _queued = <DiaryCreditsKey>{};
+  final Set<DiaryCreditsKey> _attempted = <DiaryCreditsKey>{};
+  bool _running = false;
+  bool _disposed = false;
+
+  void dispose() => _disposed = true;
+
+  Future<TmdbCredits> load(DiaryCreditsKey key) => _pending.putIfAbsent(
+    key,
+    () => _load(key).whenComplete(() {
+      _pending.remove(key);
+    }),
+  );
+
+  Future<TmdbCredits> _load(DiaryCreditsKey key) async {
+    final String language = _api.language;
+    final TmdbCredits? cached = await _repo.loadCredits(
+      key.tmdbId,
+      key.isTv,
+      language,
+    );
+    if (cached != null) return cached;
+    if (_disposed || !_api.hasApiKey) return const TmdbCredits();
+    final TmdbCredits? fetched = await _api.getCredits(
+      key.tmdbId,
+      isTv: key.isTv,
+    );
+    if (_disposed || fetched == null) return const TmdbCredits();
+    await _repo.saveCredits(key.tmdbId, key.isTv, language, fetched);
+    if (!_disposed) _onSaved();
+    return fetched;
+  }
+
+  Future<void> fillMissing(Iterable<DiaryFilm> films) async {
+    if (!_api.hasApiKey || _disposed) return;
+    for (final DiaryFilm film in films) {
+      final int? id = film.tmdbId;
+      if (id == null || id <= 0) continue;
+      final DiaryCreditsKey key = (tmdbId: id, isTv: film.isTv);
+      if (_attempted.add(key)) _queued.add(key);
+    }
+    if (_running) return;
+    _running = true;
+    try {
+      while (!_disposed && _queued.isNotEmpty) {
+        final DiaryCreditsKey key = _queued.first;
+        _queued.remove(key);
+        try {
+          await load(key);
+        } catch (_) {
+          // A failed credit lookup must leave the diary usable.
+        }
+      }
+    } finally {
+      _running = false;
+    }
+  }
+}

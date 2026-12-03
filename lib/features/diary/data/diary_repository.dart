@@ -11,6 +11,7 @@ import 'package:sqflite_common/sqlite_api.dart';
 import '../../../core/api/tmdb_api.dart';
 import '../../../core/database/database_service.dart';
 import '../models/diary_film.dart';
+import '../models/diary_genres.dart';
 import '../utils/diary_format.dart';
 
 /// Everything the diary screens read and write. Titles live in
@@ -32,6 +33,7 @@ class DiaryRepository {
 
     final Map<int, WatchStats> stats = await _db.watchEntryDao.statsAll();
     final Map<int, TitleRating> ratings = await _db.titleRatingDao.all();
+    final Map<int, DiaryGenres> genres = await _loadGenreOverrides();
 
     return <DiaryFilm>[
       for (final CollectionItem item in items)
@@ -39,6 +41,7 @@ class DiaryRepository {
           item: item,
           stats: stats[item.id] ?? WatchStats.empty,
           rating: ratings[item.id],
+          genreOverride: genres[item.id],
         ),
     ];
   }
@@ -56,6 +59,7 @@ class DiaryRepository {
       item: resolved,
       stats: stats[itemId] ?? WatchStats.empty,
       rating: await _db.titleRatingDao.get(itemId),
+      genreOverride: (await _loadGenreOverrides(itemId: itemId))[itemId],
     );
   }
 
@@ -224,7 +228,58 @@ class DiaryRepository {
 
   Future<TitleRating?> ratingFor(int itemId) => _db.titleRatingDao.get(itemId);
 
-  Future<TmdbCredits?> loadCredits(int tmdbId, bool isTv, String language) async {
+  Future<Map<int, DiaryGenres>> _loadGenreOverrides({int? itemId}) async {
+    final Database db = await _db.database;
+    final List<Map<String, Object?>> rows = await db.query(
+      'diary_genre_overrides',
+      where: itemId == null ? null : 'item_id = ?',
+      whereArgs: itemId == null ? null : <int>[itemId],
+    );
+    Set<DiaryGenre> decode(Object? json) =>
+        decodeJsonStringList(json).expand(DiaryGenre.fromMetadata).toSet();
+    return <int, DiaryGenres>{
+      for (final Map<String, Object?> row in rows)
+        row['item_id']! as int: DiaryGenres(
+          primary: decode(row['primary_genres']),
+          secondary: decode(row['secondary_genres']),
+        ),
+    };
+  }
+
+  Future<void> saveGenres(int itemId, DiaryGenres genres) async {
+    final Database db = await _db.database;
+    String? encode(Iterable<DiaryGenre> values) => encodeJsonStringList(
+      values.map((DiaryGenre g) => '${g.tmdbId}').toList(),
+    );
+    await db.insert('diary_genre_overrides', <String, Object?>{
+      'item_id': itemId,
+      'primary_genres': encode(genres.primary) ?? '[]',
+      'secondary_genres':
+          encode(genres.secondary.difference(genres.primary)) ?? '[]',
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<Map<({int tmdbId, bool isTv}), TmdbCredits>> loadAllCredits(
+    String language,
+  ) async {
+    final Database db = await _db.database;
+    final List<Map<String, Object?>> rows = await db.query(
+      'diary_tmdb_credits',
+      where: 'language = ?',
+      whereArgs: <String>[language],
+    );
+    return <({int tmdbId, bool isTv}), TmdbCredits>{
+      for (final Map<String, Object?> row in rows)
+        (tmdbId: row['tmdb_id']! as int, isTv: row['is_tv'] == 1):
+            _decodeCredits(row),
+    };
+  }
+
+  Future<TmdbCredits?> loadCredits(
+    int tmdbId,
+    bool isTv,
+    String language,
+  ) async {
     final Database db = await _db.database;
     final List<Map<String, Object?>> rows = await db.query(
       'diary_tmdb_credits',
@@ -232,11 +287,13 @@ class DiaryRepository {
       whereArgs: <Object?>[tmdbId, isTv ? 1 : 0, language],
     );
     if (rows.isEmpty) return null;
-    return TmdbCredits(
-      cast: decodeJsonStringList(rows.single['cast_names']),
-      directors: decodeJsonStringList(rows.single['director_names']),
-    );
+    return _decodeCredits(rows.single);
   }
+
+  TmdbCredits _decodeCredits(Map<String, Object?> row) => TmdbCredits(
+    cast: decodeJsonStringList(row['cast_names']),
+    directors: decodeJsonStringList(row['director_names']),
+  );
 
   Future<void> saveCredits(
     int tmdbId,
